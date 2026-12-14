@@ -63,6 +63,8 @@ jobs:
           tools/make_mipmaps.sh
 
       - name: Build debug APK (arm64-v8a)
+        env:
+          GROQ_KEY: ${{ secrets.GROQ_KEY }}
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
@@ -74,20 +76,21 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Publish into the v0.1 release
+      - name: Publish into the v0.2 release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="v0.1"
+          TAG="v0.2"
           APK=app/build/outputs/apk/debug/app-debug.apk
           cp "$APK" terrapage-arm64-v8a.apk
           if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "release $TAG already exists; replacing its APK only"
             gh release upload "$TAG" terrapage-arm64-v8a.apk --clobber
           else
             gh release create "$TAG" \
-              --title "TerraPage v0.1" \
+              --title "TerraPage v0.2" \
               --target "$GITHUB_SHA" \
               --latest \
-              --notes $'Offline handwriting canvas for Android tablets.\n\n**What is inside**\n\n- Pen, highlighter and eraser (pixel, stroke, lasso) with colour, size and opacity\n- Scribble to erase: scrub the pen to and fro over the same ink, with a sensitivity slider\n- Infinite canvas with pinch zoom, two-finger pan and zoom lock\n- Selection, duplicate and delete, with 10-step undo and redo\n- Floating calculator and unit converter cards\n- OMR answer sheet with bubbled answer key, scoring, accuracy and a side panel over the dimmed canvas\n- One-tap 2x PNG export, toolbar left out of the image\n\n**Install**\n\n1. Download `terrapage-arm64-v8a.apk`\n2. Open it on the tablet and allow installs from this source\n3. Needs Android 7.0 or newer on a 64-bit ARM device, about 1 MB\n\nThe app has no network permission and works fully offline. Updates install over the previous version and keep your pages.'
+              --notes $'Offline handwriting canvas for Android tablets, now with an AI helper.\n\n**New in v0.2**\n\n- AI chat: a full-screen page from the sparkle button in the toolbar, just before the calculator\n- Math solver: a second mode in the same page. It prints the answer on one line first, then numbered steps, in plain text\n- Each mode keeps its own conversation, and the last 10 messages go as context\n- Clear errors: No internet, Key missing, or Retry\n- The Groq key is not in the app source. It comes from the build secret\n\n**Also inside**\n\n- Pen, highlighter and eraser (pixel, stroke, lasso) with colour, size and opacity\n- Scribble to erase: scrub the pen to and fro over the same ink, with a sensitivity slider\n- Infinite canvas with pinch zoom, two-finger pan and zoom lock\n- Selection, duplicate and delete, with 10-step undo and redo\n- Floating calculator and unit converter cards\n- OMR answer sheet with bubbled answer key, scoring, accuracy and a side panel over the dimmed canvas\n- One-tap 2x PNG export, toolbar left out of the image\n\n**AI limits**\n\nThe app uses the free Groq plan: 30 requests a minute and 1,000 requests a day.\n\n**Install**\n\n1. Download `terrapage-arm64-v8a.apk`\n2. Open it on the tablet and allow installs from this source\n3. Needs Android 7.0 or newer on a 64-bit ARM device, about 1 MB\n\nDrawing, the answer sheet and the calculator work fully offline. Updates install over the previous version and keep your pages.'
             gh release upload "$TAG" terrapage-arm64-v8a.apk --clobber
           fi
