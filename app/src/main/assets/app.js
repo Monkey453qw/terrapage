@@ -151,7 +151,7 @@ document.addEventListener('click',e=>{
   if(uFrom===uTo&&Object.keys(U[cat]).length>1){if(uWhich==='from')uTo=Object.keys(U[cat]).find(x=>x!==uFrom);else uFrom=Object.keys(U[cat]).find(x=>x!==uTo)}
   hap();closeUpop();fillUnits();sync();return}});
 /* export */
-const HIDE_FROM_EXPORT=['cv','selbar','upop','zoom','dock','dockbtn','toast','topbar'];
+const HIDE_FROM_EXPORT=['cv','selbar','upop','zoom','dock','dockbtn','toast','topbar','omrside'];
 function itemTo(g,it){
  if(it.t==='x'){g.globalAlpha=1;g.fillStyle=col(it.c);g.font=FONT;g.fillText(it.s,it.x,it.y);return}
  const p=it.p;g.globalAlpha=it.a;g.lineWidth=it.w;g.lineCap=g.lineJoin='round';g.strokeStyle=col(it.c);
@@ -252,6 +252,21 @@ const topbar=document.createElement('div');
 topbar.id='topbar';
 topbar.innerHTML='<button class="tbtn" data-act="omr" aria-label="Answer sheet" title="Answer sheet"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="2.8" width="15" height="18.4" rx="3.6"/><path d="M8.2 9.4h7.6"/><path d="M8.2 13h7.6"/><path d="M8.2 17h4.4"/></svg></button><button class="tbtn" data-act="export" aria-label="Export as PNG" title="Export as PNG"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.2 3.8h6v6"/><path d="M20.2 3.8l-8.6 8.6"/><path d="M18 14.2v4.6a2.2 2.2 0 01-2.2 2.2H5.8a2.2 2.2 0 01-2.2-2.2V7.8A2.2 2.2 0 015.8 5.6h4.6"/></svg></button>';
 $('#stage').appendChild(topbar);
+/* the answer sheet takes the right side, the canvas stays visible and dimmed on the left */
+const omrSideCss=document.createElement('style');
+omrSideCss.textContent=`#omr{left:auto!important;right:0!important;top:0!important;bottom:0!important;width:58%!important;background:rgba(16,16,18,.94)!important;border-left:.5px solid var(--line);box-shadow:-20px 0 60px rgba(0,0,0,.7)}
+#omrside{position:fixed;left:0;top:0;right:42%;bottom:0;z-index:69;display:none;background:rgba(0,0,0,.42);-webkit-backdrop-filter:blur(9px) saturate(.75);backdrop-filter:blur(9px) saturate(.75);opacity:0;transition:opacity .22s}
+#omrside.on{display:block;opacity:1}
+@media (max-width:560px){#omr{width:60%!important}#omrside{right:40%}}
+`;
+document.head.appendChild(omrSideCss);
+const omrSide=document.createElement('div');
+omrSide.id='omrside';
+$('#stage').appendChild(omrSide);
+const omrEl=$('#omr');
+const omrWatch=new MutationObserver(()=>omrSide.classList.toggle('on',!omrEl.hidden));
+omrWatch.observe(omrEl,{attributes:true,attributeFilter:['hidden']});
+omrSide.classList.toggle('on',!omrEl.hidden);
 /* Floating toolbar drag fix */
 let dockSt=null,noClick=0;
 const stage=$('#stage');
