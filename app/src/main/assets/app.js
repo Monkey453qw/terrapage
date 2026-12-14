@@ -3,20 +3,22 @@ const bUndo=dock.querySelector('[data-act=undo]'),bRedo=dock.querySelector('[dat
 const hap=()=>navigator.vibrate&&navigator.vibrate(5);
 const SW=COLORS.map(c=>`<button class="sw" data-c="${c}" aria-label="Colour ${c}" style="--c:${c}"></button>`).join('');
 const RNG=(k,min,max,step=1)=>`<input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" aria-label="${k==='a'?'Opacity':k==='sens'?'Sensitivity':'Size'}">`;
-const DESC={pixel:'Erases only the part you touch.',stroke:'Removes whole strokes you touch.',scribble:'Scribble over strokes to wipe them out.',lasso:'Draw a loop to delete everything inside.'};
-const SEGS=[['pixel','Pixel'],['stroke','Stroke'],['scribble','Scribble'],['lasso','Lasso']];
+const DESC={pixel:'Erases only the part you touch.',stroke:'Removes whole strokes you touch.',lasso:'Draw a loop to delete everything inside.'};
+const SEGS=[['pixel','Pixel'],['stroke','Stroke'],['lasso','Lasso']];
 if(!S.erase.sens)S.erase.sens=2;
+if(S.erase.mode==='scribble')S.erase.mode='pixel';
 function buildPops(){
  for(const t of['pen','mark'])$('#pop-'+t).innerHTML=`<div class="well"><svg viewBox="0 0 240 60" width="100%" height="60"><path d="M16 40C54 6 86 6 114 30s70 22 110-14" fill="none" stroke-linecap="round"/></svg></div><div class="lab"><span>Colour</span></div><div class="swatches">${SW}<label class="sw custom" aria-label="Custom colour"><input type="color" data-k="c"></label></div><div class="lab"><span>Size</span><b data-v="w"></b></div>${RNG('w',t==='pen'?1:6,t==='pen'?24:48)}<div class="lab"><span>Opacity</span><b data-v="a"></b></div>${RNG('a',10,100,5)}`;
- $('#pop-erase').innerHTML=`<div class="seg">${SEGS.map(([m,l])=>`<button data-em="${m}">${l}</button>`).join('')}</div><p class="desc"></p><div class="szrow"><div class="lab"><span>Size</span><b data-v="w"></b></div>${RNG('w',6,60)}</div><div class="sensrow"><div class="lab"><span>Sensitivity</span><b data-v="sens"></b></div>${RNG('sens',10,40,1)}</div><button class="danger" data-act="clear">Clear canvas</button>`}
+ $('#pop-erase').innerHTML=`<div class="seg">${SEGS.map(([m,l])=>`<button data-em="${m}">${l}</button>`).join('')}</div><p class="desc"></p><div class="szrow"><div class="lab"><span>Size</span><b data-v="w"></b></div>${RNG('w',6,60)}</div><div class="srow"><span>Scribble to erase<br><small>Use the pen to scribble strokes away</small></span><button class="tgl" data-scribble aria-pressed="false" aria-label="Scribble to erase"><i></i></button></div><div class="sensrow"><div class="lab"><span>Sensitivity</span><b data-v="sens"></b></div>${RNG('sens',10,40,1)}</div><button class="danger" data-act="clear">Clear canvas</button>`}
 function refreshPop(t){const el=$('#pop-'+t),s=S[t];
  el.querySelectorAll('input[type=range]').forEach(r=>{const k=r.dataset.k;
   const v=k==='a'?Math.round(s.a*100):k==='sens'?Math.round((s.sens||2)*10):s.w;
   r.value=v;r.style.setProperty('--p',(v-r.min)/(r.max-r.min)*100+'%');
   const b=el.querySelector(`[data-v=${k}]`);if(b)b.textContent=k==='a'?v+'%':k==='sens'?(v/10).toFixed(1)+'×':v+(t==='erase'?' px':' pt')});
  if(t==='erase'){el.querySelectorAll('[data-em]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.em===s.mode));el.querySelector('.desc').textContent=DESC[s.mode]||'';
-  el.querySelector('.szrow').hidden=s.mode!=='pixel'&&s.mode!=='stroke';
-  const sr=el.querySelector('.sensrow');if(sr)sr.hidden=s.mode!=='scribble';
+  const tg=el.querySelector('[data-scribble]');if(tg)tg.setAttribute('aria-pressed',S.erase.scribble?'true':'false');
+  const sr=el.querySelector('.sensrow');if(sr)sr.hidden=!S.erase.scribble;
+  el.querySelector('.szrow').hidden=!!S.erase.scribble;
   return}
  el.querySelectorAll('.sw[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===s.c));
  const cu=el.querySelector('.custom'),own=!COLORS.includes(s.c);cu.setAttribute('aria-pressed',own);own?cu.style.setProperty('--c',s.c):cu.style.removeProperty('--c');
@@ -58,6 +60,7 @@ addEventListener('keydown',e=>{
 document.addEventListener('click',e=>{
  if(!e.target.closest('#dock'))closePops();
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(b.closest('.pop')&&'scribble' in d){S.erase.scribble=!S.erase.scribble;hap();refreshPop('erase');saveS();toast(S.erase.scribble?'Pen now scribbles to erase':'Pen draws again');return}
  if(b.closest('.pop')&&(d.c||d.em)){const t=b.closest('.pop').id.slice(4),s=S[t];if(d.c)s.c=d.c;if(d.em)s.mode=d.em;hap();refreshPop(t);saveS();return}
  if(d.tool){const t=d.tool;hap();
   if(t===tool&&S[t]){const open=$('#pop-'+t).classList.contains('open');closePops();if(!open)openPop(t)}else setTool(t);
@@ -184,21 +187,39 @@ function exportPng(){
  else{const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();toast('PNG saved')}
  window.__lastPng=url}
 function exportDone(msg){toast(msg||'Saved to Pictures')}
-/* eraser: scribble mode wipes whole strokes under a wide path */
+/* scribble to erase: when the switch is on, the pen wipes whole strokes it crosses */
+let penScr=false;
 const erasePlain=eraseAt;
 eraseAt=function(x,y){
- if(S.erase.mode==='scribble'){
-  const mode=S.erase.mode,w=S.erase.w;
+ if(penScr){const m=S.erase.mode,w=S.erase.w;
   S.erase.mode='stroke';S.erase.w=Math.round((S.erase.sens||2)*44);
-  try{erasePlain(x,y)}finally{S.erase.mode=mode;S.erase.w=w}
+  try{erasePlain(x,y)}finally{S.erase.mode=m;S.erase.w=w}
   return}
  erasePlain(x,y)};
+const downPlain=cv.onpointerdown;
+cv.onpointerdown=e=>{
+ if(tool!=='pen'||!S.erase.scribble)return downPlain(e);
+ cv.setPointerCapture(e.pointerId);closePops();dock.classList.add('away');
+ if(e.pointerType==='pen')penSeen=true;
+ const q=P(e);
+ if(e.pointerType==='touch'){pts.set(e.pointerId,q);
+  if(pts.size===2){cur=null;pan=null;drag=null;lassoPts=null;erasing=null;const[a,b]=[...pts.values()];pinch={d:dist(a,b),z:view.z,vx:view.x,vy:view.y,m:mid(a,b)};draw();return}}
+ if(pinch)return;
+ if(e.pointerType==='touch'&&penSeen){pan={x:q[0],y:q[1],vx:view.x,vy:view.y};return}
+ const[x,y]=toW(...q);
+ penScr=true;erasing=items;eraseAt(x,y)};
 /* toolbar: it folds away while you draw and only comes back when you tap the handle */
 const dockBtn=document.createElement('button');
 const dockCss=document.createElement('style');
 dockCss.textContent=`#dockbtn{position:absolute;left:50%;bottom:16px;transform:translateX(-50%) translateY(10px);width:58px;height:34px;border-radius:999px;display:grid;place-items:center;color:var(--ink);background:var(--panel);border:.5px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.5);opacity:0;visibility:hidden;transition:opacity .18s,transform .3s var(--spring),visibility 0s linear .2s;z-index:49}
 #dockbtn.show{opacity:1;visibility:visible;transform:translateX(-50%);transition:opacity .18s,transform .35s var(--spring),visibility 0s}
-#dockbtn:active{filter:brightness(1.5)}`;
+#dockbtn:active{filter:brightness(1.5)}
+.pop .srow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 2px 2px;font-size:13.5px;white-space:normal;line-height:1.25}
+.pop .srow small{color:var(--mute);font-size:11.5px}
+.pop .tgl{width:50px;height:30px;border-radius:999px;background:rgba(255,255,255,.18);position:relative;flex:none;transition:background .2s}
+.pop .tgl i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .2s}
+.pop .tgl[aria-pressed=true]{background:var(--accent)}
+.pop .tgl[aria-pressed=true] i{transform:translateX(20px)}`;
 document.head.appendChild(dockCss);
 dockBtn.id='dockbtn';dockBtn.setAttribute('aria-label','Show tools');
 dockBtn.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>';
@@ -207,7 +228,7 @@ let dockUp=true;
 function dockShow(v){dockUp=v;dock.classList.toggle('away',!v);dockBtn.classList.toggle('show',!v)}
 dockBtn.addEventListener('click',e=>{e.stopPropagation();hap();dockShow(true)});
 const upPlain=up;
-up=function(e){upPlain(e);if(!dockUp)dockShow(false)};
+up=function(e){upPlain(e);penScr=false;if(!dockUp)dockShow(false)};
 cv.onpointerup=cv.onpointercancel=up;
 /* init */
 document.querySelectorAll('[data-ic]').forEach(b=>b.innerHTML=svg(b.dataset.ic));
