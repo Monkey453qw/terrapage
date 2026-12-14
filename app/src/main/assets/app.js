@@ -227,6 +227,7 @@ const dockCss=document.createElement('style');
 dockCss.textContent=`#dockbtn{position:absolute;left:50%;bottom:16px;transform:translateX(-50%) translateY(10px);width:58px;height:34px;border-radius:999px;display:grid;place-items:center;color:var(--ink);background:var(--panel);border:.5px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.5);opacity:0;visibility:hidden;transition:opacity .18s,transform .3s var(--spring),visibility 0s linear .2s;z-index:49}
 #dockbtn.show{opacity:1;visibility:visible;transform:translateX(-50%);transition:opacity .18s,transform .35s var(--spring),visibility 0s}
 #dockbtn:active{filter:brightness(1.5)}
+#dock{touch-action:none;user-select:none;-webkit-user-select:none}
 .pop .srow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 2px 2px;font-size:13.5px;white-space:normal;line-height:1.25}
 .pop .srow small{color:var(--mute);font-size:11.5px}
 .pop .tgl{width:50px;height:30px;border-radius:999px;background:rgba(255,255,255,.18);position:relative;flex:none;transition:background .2s}
@@ -251,27 +252,82 @@ const topbar=document.createElement('div');
 topbar.id='topbar';
 topbar.innerHTML='<button class="tbtn" data-act="omr" aria-label="Answer sheet" title="Answer sheet"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="2.8" width="15" height="18.4" rx="3.6"/><path d="M8.2 9.4h7.6"/><path d="M8.2 13h7.6"/><path d="M8.2 17h4.4"/></svg></button><button class="tbtn" data-act="export" aria-label="Export as PNG" title="Export as PNG"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.2 3.8h6v6"/><path d="M20.2 3.8l-8.6 8.6"/><path d="M18 14.2v4.6a2.2 2.2 0 01-2.2 2.2H5.8a2.2 2.2 0 01-2.2-2.2V7.8A2.2 2.2 0 015.8 5.6h4.6"/></svg></button>';
 $('#stage').appendChild(topbar);
-/* the toolbar floats: drag it anywhere and it stays there */
+/* Floating toolbar drag fix */
 let dockSt=null,noClick=0;
-addEventListener('click',e=>{if(noClick&&Date.now()<noClick){e.stopPropagation();e.preventDefault();noClick=0}},true);
+const stage=$('#stage');
 function placeDock(x,y,store=true){
- const w=dock.offsetWidth,h=dock.offsetHeight;
- x=clamp(x,6,Math.max(6,innerWidth-w-6));y=clamp(y,6,Math.max(6,innerHeight-h-6));
+ const w=dock.offsetWidth;
+ const h=dock.offsetHeight;
+ x=clamp(x,6,stage.clientWidth-w-6);
+ y=clamp(y,6,stage.clientHeight-h-6);
  dock.classList.add('moved');
- dock.style.left=x+'px';dock.style.top=y+'px';dock.style.bottom='auto';dock.style.transform='none';
- dockBtn.style.left=(x+w/2)+'px';dockBtn.style.bottom='auto';dockBtn.style.top=(y+h+10)+'px';
- if(store){try{localStorage.setItem('deskDock',JSON.stringify({x,y}))}catch(e){}}
+ dock.style.left=x+'px';
+ dock.style.top=y+'px';
+ dock.style.right='auto';
+ dock.style.bottom='auto';
+ dock.style.transform='none';
+ dockBtn.style.left=(x+w/2)+'px';
+ dockBtn.style.top=(y+h+10)+'px';
+ dockBtn.style.bottom='auto';
+ if(store){
+  try{
+   localStorage.setItem('deskDock',JSON.stringify({x,y}));
+  }catch(e){}
+ }
 }
-try{const dp=JSON.parse(localStorage.getItem('deskDock')||'null');if(dp&&isFinite(dp.x))requestAnimationFrame(()=>placeDock(dp.x,dp.y,false))}catch(e){}
-dock.addEventListener('pointerdown',e=>{if(e.target.closest('.pop'))return;const r=dock.getBoundingClientRect();dockSt={x:e.clientX,y:e.clientY,l:r.left,t:r.top,on:false}},{passive:true});
-addEventListener('pointermove',e=>{
- if(!dockSt)return;
- const dx=e.clientX-dockSt.x,dy=e.clientY-dockSt.y;
- if(!dockSt.on&&Math.hypot(dx,dy)>8)dockSt.on=true;
- if(dockSt.on){e.preventDefault();placeDock(dockSt.l+dx,dockSt.t+dy,false)}},{passive:false});
-addEventListener('pointerup',()=>{
- if(dockSt&&dockSt.on){const r=dock.getBoundingClientRect();placeDock(r.left,r.top);noClick=Date.now()+350;hap()}
- dockSt=null});
+try{
+ const p=JSON.parse(localStorage.getItem('deskDock')||'null');
+ if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y)){
+  requestAnimationFrame(()=>placeDock(p.x,p.y,false));
+ }
+}catch(e){}
+dock.style.touchAction='none';
+dock.addEventListener('pointerdown',e=>{
+ if(e.target.closest('.pop'))return;
+ const r=dock.getBoundingClientRect();
+ const sr=stage.getBoundingClientRect();
+ dockSt={
+  id:e.pointerId,
+  x:e.clientX,
+  y:e.clientY,
+  l:r.left-sr.left,
+  t:r.top-sr.top,
+  on:false
+ };
+ dock.setPointerCapture(e.pointerId);
+});
+dock.addEventListener('pointermove',e=>{
+ if(!dockSt||e.pointerId!==dockSt.id)return;
+ const dx=e.clientX-dockSt.x;
+ const dy=e.clientY-dockSt.y;
+ if(!dockSt.on&&Math.hypot(dx,dy)>7){
+  dockSt.on=true;
+ }
+ if(dockSt.on){
+  e.preventDefault();
+  placeDock(dockSt.l+dx,dockSt.t+dy,false);
+ }
+},{passive:false});
+function finishDock(e){
+ if(!dockSt||e.pointerId!==dockSt.id)return;
+ if(dockSt.on){
+  const r=dock.getBoundingClientRect();
+  const sr=stage.getBoundingClientRect();
+  placeDock(r.left-sr.left,r.top-sr.top,true);
+  noClick=Date.now()+400;
+  hap();
+ }
+ dockSt=null;
+}
+dock.addEventListener('pointerup',finishDock);
+dock.addEventListener('pointercancel',finishDock);
+document.addEventListener('click',e=>{
+ if(noClick&&Date.now()<noClick){
+  e.preventDefault();
+  e.stopPropagation();
+  noClick=0;
+ }
+},true);
 let dockUp=true;
 function dockShow(v){dockUp=v;dock.classList.toggle('away',!v);dockBtn.classList.toggle('show',!v)}
 dockBtn.addEventListener('click',e=>{e.stopPropagation();hap();dockShow(true)});
