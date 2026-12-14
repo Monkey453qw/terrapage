@@ -22,13 +22,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Gradle wrapper
+      - name: Accept Android SDK licenses
         run: |
-          if [ ! -f gradle/wrapper/gradle-wrapper.jar ] || [ ! -f gradlew ]; then
+          SDKMANAGER="$(ls -d $ANDROID_HOME/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1)"
+          if [ -n "$SDKMANAGER" ]; then yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true; fi
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms" 2>/dev/null || true
+
+      - name: Ensure Gradle wrapper
+        run: |
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            mkdir -p gradle/wrapper
             curl -fsSL -o gradle/wrapper/gradle-wrapper.jar https://raw.githubusercontent.com/gradle/gradle/v8.7.0/gradle/wrapper/gradle-wrapper.jar
+          fi
+          if [ ! -f gradlew ]; then
             curl -fsSL -o gradlew https://raw.githubusercontent.com/gradle/gradle/v8.7.0/gradlew
           fi
           chmod +x gradlew
@@ -48,11 +55,18 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
+      - name: Find APK
+        id: apk
+        run: |
+          FILE=$(find app/build/outputs/apk -name '*.apk' | head -1)
+          echo "path=$FILE" >> $GITHUB_OUTPUT
+          ls -la "$FILE"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: terrapage-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
 
       - name: Attach APK to release
@@ -60,8 +74,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="apk-${GITHUB_RUN_NUMBER}"
-          APK=app/build/outputs/apk/debug/app-debug.apk
-          cp "$APK" terrapage-arm64-v8a.apk
+          cp "${{ steps.apk.outputs.path }}" terrapage-arm64-v8a.apk
           gh release view "$TAG" >/dev/null 2>&1 || \
             gh release create "$TAG" --title "TerraPage APK ${GITHUB_RUN_NUMBER}" \
               --notes "TerraPage debug APK, arm64-v8a, fully offline." --target "$GITHUB_SHA"
