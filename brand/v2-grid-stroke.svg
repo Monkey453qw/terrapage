@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<rect width="512" height="512" rx="112" fill="#0B0B0E"/>
+<g fill="#F5F5F7" fill-opacity=".13"><circle cx="122" cy="122" r="4.5"/><circle cx="189" cy="122" r="4.5"/><circle cx="256" cy="122" r="4.5"/><circle cx="323" cy="122" r="4.5"/><circle cx="390" cy="122" r="4.5"/><circle cx="122" cy="189" r="4.5"/><circle cx="189" cy="189" r="4.5"/><circle cx="256" cy="189" r="4.5"/><circle cx="323" cy="189" r="4.5"/><circle cx="390" cy="189" r="4.5"/><circle cx="122" cy="256" r="4.5"/><circle cx="189" cy="256" r="4.5"/><circle cx="256" cy="256" r="4.5"/><circle cx="323" cy="256" r="4.5"/><circle cx="390" cy="256" r="4.5"/><circle cx="122" cy="323" r="4.5"/><circle cx="189" cy="323" r="4.5"/><circle cx="256" cy="323" r="4.5"/><circle cx="323" cy="323" r="4.5"/><circle cx="390" cy="323" r="4.5"/><circle cx="122" cy="390" r="4.5"/><circle cx="189" cy="390" r="4.5"/><circle cx="256" cy="390" r="4.5"/><circle cx="323" cy="390" r="4.5"/><circle cx="390" cy="390" r="4.5"/></g>
+<path d="M136 376Q252 252 390 176" fill="none" stroke="#0A84FF" stroke-width="26" stroke-linecap="round"/>
+</svg>
