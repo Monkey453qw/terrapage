@@ -1,7 +1,7 @@
 name: Cleanup
 
-# One-time housekeeping: delete every workflow run and every release except the
-# newest build, so the runs page and the releases page stay readable.
+# Housekeeping: delete every workflow run and every release except the newest
+# build, so the runs page and the releases page stay readable.
 
 on:
   workflow_dispatch:
@@ -24,9 +24,9 @@ jobs:
           RUN_ID: ${{ github.run_id }}
         run: |
           set -u
-          echo "Keeping run $RUN_ID"
+
           KEEP_TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" -q '.[0].tag_name')"
-          echo "Keeping release $KEEP_TAG"
+          echo "Keeping release $KEEP_TAG and run $RUN_ID"
 
           echo "--- workflow runs ---"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" --paginate -q '.workflow_runs[].id' |
@@ -38,15 +38,26 @@ jobs:
           echo "--- artifacts ---"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --paginate -q '.artifacts[].id' |
           while read -r id; do
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" >/dev/null 2>&1 && echo "deleted artifact $id" || true
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" >/dev/null 2>&1 || true
           done
 
           echo "--- releases ---"
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate -q '.[].tag_name' |
-          while read -r tag; do
-            [ -z "$tag" ] && continue
-            [ "$tag" = "$KEEP_TAG" ] && continue
-            gh release delete "$tag" --yes --cleanup-tag >/dev/null 2>&1 && echo "deleted release $tag" || echo "skip release $tag"
+          for i in $(seq 1 300); do
+            tag="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" -q "[.[] | select(.tag_name != \"$KEEP_TAG\")][0].tag_name")"
+            if [ -z "$tag" ] || [ "$tag" = "null" ]; then break; fi
+            if gh release delete "$tag" --yes --cleanup-tag >/dev/null 2>&1; then
+              echo "deleted release $tag"
+            else
+              echo "could not delete $tag"
+              break
+            fi
+          done
+
+          echo "--- tags ---"
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/apk-" -q '.[].ref' |
+          while read -r ref; do
+            [ "refs/tags/$KEEP_TAG" = "$ref" ] && continue
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/$ref" >/dev/null 2>&1 && echo "deleted $ref" || true
           done
 
           echo "--- done ---"
