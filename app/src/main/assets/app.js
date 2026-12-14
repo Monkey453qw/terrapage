@@ -18,7 +18,6 @@ function refreshPop(t){const el=$('#pop-'+t),s=S[t];
  if(t==='erase'){el.querySelectorAll('[data-em]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.em===s.mode));el.querySelector('.desc').textContent=DESC[s.mode]||'';
   const tg=el.querySelector('[data-scribble]');if(tg)tg.setAttribute('aria-pressed',S.erase.scribble?'true':'false');
   const sr=el.querySelector('.sensrow');if(sr)sr.hidden=!S.erase.scribble;
-  el.querySelector('.szrow').hidden=false;
   return}
  el.querySelectorAll('.sw[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===s.c));
  const cu=el.querySelector('.custom'),own=!COLORS.includes(s.c);cu.setAttribute('aria-pressed',own);own?cu.style.setProperty('--c',s.c):cu.style.removeProperty('--c');
@@ -189,15 +188,15 @@ function exportPng(){
 function exportDone(msg){toast(msg||'Saved to Pictures')}
 /* scribble to erase: the pen draws as usual, and a back and forth scrub wipes the strokes it touches on lift */
 function isScribble(p){
- if(p.length<10)return false;
+ const n=p.length/2;if(n<12)return false;
  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,L=0;
- for(let i=0;i<p.length;i+=2){x0=Math.min(x0,p[i]);x1=Math.max(x1,p[i]);y0=Math.min(y0,p[i+1]);y1=Math.max(y1,p[i+1]);
-  if(i>=2)L+=Math.hypot(p[i]-p[i-2],p[i+1]-p[i-1])}
+ for(let i=0;i<n;i++){const x=p[2*i],y=p[2*i+1];x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+  if(i)L+=Math.hypot(x-p[2*i-2],y-p[2*i-1])}
  const d=Math.hypot(x1-x0,y1-y0)||1;
- if(L/d<3.2)return false;
- let turns=0,prev=0,scratch=3/view.z;
- for(let i=2;i<p.length;i+=2){const dx=p[i]-p[i-2];if(Math.abs(dx)>scratch){const s=dx>0?1:-1;if(prev&&s!==prev)turns++;prev=s}}
- return turns>=3}
+ if(L/d<2)return false;
+ const k=4,gap=6/view.z;let rev=0,prev=0;
+ for(let i=k;i<n-k;i++){const dx=p[2*(i+k)]-p[2*(i-k)];if(Math.abs(dx)<gap)continue;const s=dx>0?1:-1;if(prev&&s!==prev)rev++;prev=s}
+ return rev>=3}
 function scribbleHits(p){
  const R=((S.erase.sens||2)*22)/view.z,out=new Set(),xs=[],ys=[];
  for(let i=0;i<p.length;i+=2){xs.push(p[i]);ys.push(p[i+1])}
