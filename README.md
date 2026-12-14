@@ -1,29 +1,47 @@
 # TerraPage
 
-A lightweight, fully offline handwriting canvas for Android tablets, built to sit beside a floating video window while you study.
+TerraPage is an offline handwriting canvas for Android tablets. It is one HTML
+file inside a thin WebView shell. It has no internet permission and makes no
+network calls, so it works fully offline.
 
-## What it is
+## What is in the app
 
-TerraPage is one screen: an infinite black canvas you write on with a stylus or a finger. It has no login, no paywall, no server and no internet permission. Everything you draw stays on your device.
+- **Pen, highlighter and eraser** with colour, size and opacity. The eraser has
+  pixel, stroke and lasso modes.
+- **Infinite canvas**: pinch to zoom, two fingers to pan, and a zoom lock button
+  that keeps the zoom level while panning still works.
+- **Undo and redo** with the last 10 steps kept.
+- **Calculator card** with a live result and a tape of past results.
+- **Units card** with a dark unit picker that groups the units and ticks the
+  current one.
+- **Answer sheet (OMR)**: choose 25, 50, 100, 150 or 200 questions, or type an
+  exact count. Fill the bubbles in five columns, then fill the answer key the
+  same way. TerraPage scores the sheet and shows total, attempted, correct,
+  wrong, blank and accuracy, with a per-question card grid. Leave the sheet and
+  come back: every mark and the scroll position stay. The sheet also survives an
+  app restart.
+- **One-tap PNG export** of what you see. The app saves the PNG to
+  `Pictures/TerraPage`, or opens the Android share sheet when saving is not
+  possible.
+- Everything you draw and your tool settings are restored after a restart.
 
-## Features
+## Install
 
-- **Infinite canvas.** Pan and pinch zoom with no edges, plus a zoom lock so the scale cannot change by accident.
-- **Pen and marker** with six colours, a custom colour picker, size and opacity, and a live stroke preview.
-- **Eraser** in three modes: pixel (erases only what you touch), stroke (removes a whole stroke) and lasso (deletes everything inside a loop).
-- **Selection tool** to loop or tap strokes, then move, duplicate or delete them.
-- **Calculator card.** A floating iOS-style scientific calculator with a tape of recent results and a button that writes the result onto the canvas.
-- **Units card.** Ten categories (length, mass, area, volume, time, speed, pressure, energy, force, temperature) with a live converter and the same write-to-canvas button.
-- **OMR answer sheet.** Choose the question count, bubble your answers, then bubble the answer key the same way. TerraPage matches the two sheets and shows attempted, correct, wrong, blank, accuracy and a per-question card grid.
-- **One-tap export.** Saves the whole screen as a PNG, cards included.
-- **Automatic save.** Pen, marker, eraser, zoom and your drawing are restored when you open the app again.
+1. Open the latest release: <https://github.com/Monkey453qw/terrapage/releases>
+2. Download `terrapage-arm64-v8a.apk`.
+3. Open the file on the tablet. Android asks you to allow installs from this
+   source: allow it for your browser or file manager, then install.
+4. The app needs no other permission. It never uses the network.
 
-## Getting the app
-
-Download the APK from the Releases page and open it on the tablet. Android will ask you to allow installs from this source the first time; accept it once, then install.
-
-If a build does not install over an older one, uninstall the old app first, since test builds are signed with a throwaway key.
+The APK is built for `arm64-v8a` only, so it runs on current 64-bit Android
+tablets (Android 7.0 and newer).
 
 ## Build
 
-`.github/workflows/apk.yml` builds a debug APK on every push and attaches it to a release. Locally, use `./gradlew assembleDebug`.
+```sh
+./gradlew assembleDebug
+```
+
+The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`.
+GitHub Actions builds the same APK on every push to `main` and attaches it to a
+release tagged `apk-<run number>`.
