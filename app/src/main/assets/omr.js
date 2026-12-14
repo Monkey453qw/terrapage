@@ -34,7 +34,7 @@ function stepFoot(){const s=OMR.step;
  if(s===2)return `<button class="pri" data-oact="done">Done - start checking</button>`;
  if(s===3)return `<button class="sec" data-oact="backfill">Back</button><button class="pri" data-oact="check">Check answers</button>`;
  return `<button class="sec" data-oact="back">Back to filling</button><button class="sec" data-oact="reset" style="color:#ff453a">Reset</button>`}
-function renderOmr(){$('#obody').innerHTML=stepBody();$('#ofoot').innerHTML=stepFoot();omrChrome();
+function renderOmr(){$('#obody').innerHTML=stepBody();const ft=$('#ofoot');ft.innerHTML=stepFoot();ft.hidden=false;omrChrome();
  if(OMR.step===2||OMR.step===3){fillVisible();const ex=$('#obody');ex.scrollTop=OMR.scroll||0;setTimeout(fillVisible,80)}
  if(OMR.step===1){const inp=$('#oexact');if(inp)inp.oninput=()=>{const v=clamp(parseInt(inp.value)||0,1,500);$('#opreview').textContent=v||'—';document.querySelectorAll('#opresets button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===v))}}}
 function openOmr(){$('#omr').hidden=false;renderOmr();sync()}
