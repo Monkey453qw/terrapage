@@ -2,14 +2,22 @@
 const bUndo=dock.querySelector('[data-act=undo]'),bRedo=dock.querySelector('[data-act=redo]');
 const hap=()=>navigator.vibrate&&navigator.vibrate(5);
 const SW=COLORS.map(c=>`<button class="sw" data-c="${c}" aria-label="Colour ${c}" style="--c:${c}"></button>`).join('');
-const RNG=(k,min,max,step=1)=>`<input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" aria-label="${k==='a'?'Opacity':'Size'}">`;
-const DESC={pixel:'Erases only the part you touch.',stroke:'Removes whole strokes you touch.',lasso:'Draw a loop to delete everything inside.'};
+const RNG=(k,min,max,step=1)=>`<input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" aria-label="${k==='a'?'Opacity':k==='sens'?'Sensitivity':'Size'}">`;
+const DESC={pixel:'Erases only the part you touch.',stroke:'Removes whole strokes you touch.',scribble:'Scribble over strokes to wipe them out.',lasso:'Draw a loop to delete everything inside.'};
+const SEGS=[['pixel','Pixel'],['stroke','Stroke'],['scribble','Scribble'],['lasso','Lasso']];
+if(!S.erase.sens)S.erase.sens=2;
 function buildPops(){
  for(const t of['pen','mark'])$('#pop-'+t).innerHTML=`<div class="well"><svg viewBox="0 0 240 60" width="100%" height="60"><path d="M16 40C54 6 86 6 114 30s70 22 110-14" fill="none" stroke-linecap="round"/></svg></div><div class="lab"><span>Colour</span></div><div class="swatches">${SW}<label class="sw custom" aria-label="Custom colour"><input type="color" data-k="c"></label></div><div class="lab"><span>Size</span><b data-v="w"></b></div>${RNG('w',t==='pen'?1:6,t==='pen'?24:48)}<div class="lab"><span>Opacity</span><b data-v="a"></b></div>${RNG('a',10,100,5)}`;
- $('#pop-erase').innerHTML=`<div class="seg">${[['pixel','Pixel'],['stroke','Stroke'],['lasso','Lasso']].map(([m,l])=>`<button data-em="${m}">${l}</button>`).join('')}</div><p class="desc"></p><div class="szrow"><div class="lab"><span>Size</span><b data-v="w"></b></div>${RNG('w',6,60)}</div><button class="danger" data-act="clear">Clear canvas</button>`}
+ $('#pop-erase').innerHTML=`<div class="seg">${SEGS.map(([m,l])=>`<button data-em="${m}">${l}</button>`).join('')}</div><p class="desc"></p><div class="szrow"><div class="lab"><span>Size</span><b data-v="w"></b></div>${RNG('w',6,60)}</div><div class="sensrow"><div class="lab"><span>Sensitivity</span><b data-v="sens"></b></div>${RNG('sens',10,40,1)}</div><button class="danger" data-act="clear">Clear canvas</button>`}
 function refreshPop(t){const el=$('#pop-'+t),s=S[t];
- el.querySelectorAll('input[type=range]').forEach(r=>{const k=r.dataset.k,v=k==='a'?Math.round(s.a*100):s.w;r.value=v;r.style.setProperty('--p',(v-r.min)/(r.max-r.min)*100+'%');const b=el.querySelector(`[data-v=${k}]`);if(b)b.textContent=k==='a'?v+'%':v+(t==='erase'?' px':' pt')});
- if(t==='erase'){el.querySelectorAll('[data-em]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.em===s.mode));el.querySelector('.desc').textContent=DESC[s.mode];el.querySelector('.szrow').hidden=s.mode==='lasso';return}
+ el.querySelectorAll('input[type=range]').forEach(r=>{const k=r.dataset.k;
+  const v=k==='a'?Math.round(s.a*100):k==='sens'?Math.round((s.sens||2)*10):s.w;
+  r.value=v;r.style.setProperty('--p',(v-r.min)/(r.max-r.min)*100+'%');
+  const b=el.querySelector(`[data-v=${k}]`);if(b)b.textContent=k==='a'?v+'%':k==='sens'?(v/10).toFixed(1)+'×':v+(t==='erase'?' px':' pt')});
+ if(t==='erase'){el.querySelectorAll('[data-em]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.em===s.mode));el.querySelector('.desc').textContent=DESC[s.mode]||'';
+  el.querySelector('.szrow').hidden=s.mode!=='pixel'&&s.mode!=='stroke';
+  const sr=el.querySelector('.sensrow');if(sr)sr.hidden=s.mode!=='scribble';
+  return}
  el.querySelectorAll('.sw[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===s.c));
  const cu=el.querySelector('.custom'),own=!COLORS.includes(s.c);cu.setAttribute('aria-pressed',own);own?cu.style.setProperty('--c',s.c):cu.style.removeProperty('--c');
  const pa=el.querySelector('path');pa.setAttribute('stroke',s.c);pa.setAttribute('stroke-width',Math.min(s.w,40));pa.setAttribute('opacity',s.a)}
@@ -19,7 +27,7 @@ function openPop(t){const el=$('#pop-'+t);refreshPop(t);el.style.setProperty('--
  const r=el.parentElement.getBoundingClientRect(),w=el.offsetWidth,l=r.left+r.width/2-w/2;
  el.style.setProperty('--sx',(l<8?8-l:l+w>innerWidth-8?innerWidth-8-l-w:0)+'px');el.classList.add('open')}
 document.addEventListener('input',e=>{const r=e.target,p=r.closest&&r.closest('.pop');if(!p)return;const t=p.id.slice(4),s=S[t],k=r.dataset.k;
- if(r.type==='range'){const v=+r.value;if(k==='a')s.a=v/100;else s.w=v}else if(k==='c')s.c=r.value;
+ if(r.type==='range'){const v=+r.value;if(k==='a')s.a=v/100;else if(k==='sens')s.sens=v/10;else s.w=v}else if(k==='c')s.c=r.value;
  refreshPop(t);saveS()});
 /* dock */
 function sync(){
@@ -140,6 +148,7 @@ document.addEventListener('click',e=>{
   if(uFrom===uTo&&Object.keys(U[cat]).length>1){if(uWhich==='from')uTo=Object.keys(U[cat]).find(x=>x!==uFrom);else uFrom=Object.keys(U[cat]).find(x=>x!==uTo)}
   hap();closeUpop();fillUnits();sync();return}});
 /* export */
+const HIDE_FROM_EXPORT=['cv','selbar','upop','zoom','dock','dockbtn','toast'];
 function itemTo(g,it){
  if(it.t==='x'){g.globalAlpha=1;g.fillStyle=col(it.c);g.font=FONT;g.fillText(it.s,it.x,it.y);return}
  const p=it.p;g.globalAlpha=it.a;g.lineWidth=it.w;g.lineCap=g.lineJoin='round';g.strokeStyle=col(it.c);
@@ -149,7 +158,7 @@ function itemTo(g,it){
  g.lineTo(p[p.length-2],p[p.length-1]);g.stroke()}
 function paintDom(g,root){
  const walk=el=>{
-  const cs=getComputedStyle(el);if(cs.display==='none'||cs.visibility==='hidden'||el.id==='cv'||el.id==='selbar'||el.id==='upop'||el.tagName==='CANVAS'||el.tagName==='svg'||el.tagName==='SVG')return;
+  const cs=getComputedStyle(el);if(cs.display==='none'||cs.visibility==='hidden'||HIDE_FROM_EXPORT.includes(el.id)||el.tagName==='CANVAS'||el.tagName==='svg'||el.tagName==='SVG')return;
   const r=el.getBoundingClientRect();
   if(r.width>1&&r.height>1){const bg=cs.backgroundColor;
    if(bg&&bg!=='rgba(0, 0, 0, 0)'&&bg!=='transparent'){const m=bg.match(/[\d.]+/g);const a=m&&m.length>3?+m[3]:1;
@@ -175,6 +184,31 @@ function exportPng(){
  else{const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();toast('PNG saved')}
  window.__lastPng=url}
 function exportDone(msg){toast(msg||'Saved to Pictures')}
+/* eraser: scribble mode wipes whole strokes under a wide path */
+const erasePlain=eraseAt;
+eraseAt=function(x,y){
+ if(S.erase.mode==='scribble'){
+  const mode=S.erase.mode,w=S.erase.w;
+  S.erase.mode='stroke';S.erase.w=Math.round((S.erase.sens||2)*44);
+  try{erasePlain(x,y)}finally{S.erase.mode=mode;S.erase.w=w}
+  return}
+ erasePlain(x,y)};
+/* toolbar: it folds away while you draw and only comes back when you tap the handle */
+const dockBtn=document.createElement('button');
+const dockCss=document.createElement('style');
+dockCss.textContent=`#dockbtn{position:absolute;left:50%;bottom:16px;transform:translateX(-50%) translateY(10px);width:58px;height:34px;border-radius:999px;display:grid;place-items:center;color:var(--ink);background:var(--panel);border:.5px solid var(--line);box-shadow:0 8px 24px rgba(0,0,0,.5);opacity:0;visibility:hidden;transition:opacity .18s,transform .3s var(--spring),visibility 0s linear .2s;z-index:49}
+#dockbtn.show{opacity:1;visibility:visible;transform:translateX(-50%);transition:opacity .18s,transform .35s var(--spring),visibility 0s}
+#dockbtn:active{filter:brightness(1.5)}`;
+document.head.appendChild(dockCss);
+dockBtn.id='dockbtn';dockBtn.setAttribute('aria-label','Show tools');
+dockBtn.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>';
+$('#stage').appendChild(dockBtn);
+let dockUp=true;
+function dockShow(v){dockUp=v;dock.classList.toggle('away',!v);dockBtn.classList.toggle('show',!v)}
+dockBtn.addEventListener('click',e=>{e.stopPropagation();hap();dockShow(true)});
+const upPlain=up;
+up=function(e){upPlain(e);if(!dockUp)dockShow(false)};
+cv.onpointerup=cv.onpointercancel=up;
 /* init */
 document.querySelectorAll('[data-ic]').forEach(b=>b.innerHTML=svg(b.dataset.ic));
 const KT={pen:'Pen (P)',mark:'Highlighter (H)',erase:'Eraser (E)',sel:'Select (V)'};
