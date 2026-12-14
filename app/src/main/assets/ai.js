@@ -2,10 +2,10 @@
 (function () {
   'use strict';
 
-  /* Change the key, the model or the address only here. Nothing else reads the key. */
+  /* Only the address and the model live here. The key comes from the build
+     (BuildConfig.GROQ_KEY) and stays in the native bridge. */
   const GROQ = {
     url: 'https://api.groq.com/openai/v1/chat/completions',
-    key: 'gsk_usn7' + 'jmzrmpnJz7H6C18MWGdyb3FY' + 'heX35oRpytrhakpR7yoRD0pH',
     model: 'openai/gpt-oss-120b'
   };
 
@@ -15,6 +15,8 @@
   };
   const GREET = { chat: 'Hi Vishesh, what can I help with?', solver: 'Type a math question' };
   const MAXCTX = 10;
+  const MAX_TOKENS = 4096;
+  const MAX_TOKENS_RETRY = 8192;
 
   const A = {
     mode: 'chat',
@@ -40,6 +42,8 @@
 .aim.me{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:8px}
 .aim .ans{color:var(--accent);font-weight:700;margin:2px 0 6px}
 .aibody .thinking{color:var(--mute)}
+.airetry{display:block;margin:8px 0 0;padding:2px 0;color:var(--accent);font-weight:600;font-size:14.5px}
+.airetry:active{filter:brightness(1.35)}
 .aibar{flex:none;display:flex;align-items:flex-end;gap:8px;margin:8px 12px calc(8px + env(safe-area-inset-bottom,0px));padding:6px 6px 6px 16px;border-radius:26px;box-sizing:border-box;background:rgba(40,40,43,.94);border:.5px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.5);-webkit-backdrop-filter:blur(26px) saturate(1.7);backdrop-filter:blur(26px) saturate(1.7)}
 #aiinput{flex:1;min-width:0;max-height:120px;background:none;border:0;outline:0;resize:none;font:inherit;font-size:15.5px;line-height:1.35;padding:10px 0;color:var(--ink);-webkit-user-select:text;user-select:text}
 #aisend{width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--accent);color:#fff;transition:filter .15s,opacity .15s}
@@ -124,11 +128,14 @@
     const list = A.msgs[A.mode];
     let h = '';
     if (!list.length) h = '<div class="aim ai">' + esc(GREET[A.mode]) + '</div>';
-    for (const m of list) {
+    list.forEach(function (m, i) {
       const cls = m.role === 'user' ? 'me' : 'ai';
-      if (m.thinking) h += '<div class="aim ' + cls + ' thinking">Thinking…</div>';
-      else h += '<div class="aim ' + cls + '">' + fmt(m.content, A.mode) + '</div>';
-    }
+      let bubble = '<div class="aim ' + cls + (m.thinking ? ' thinking' : '') + '">' +
+        (m.thinking ? 'Thinking…' : fmt(m.content, A.mode));
+      if (m.retry) bubble += '<button class="airetry" data-ai-retry="' + i + '">Retry</button>';
+      bubble += '</div>';
+      h += bubble;
+    });
     body.innerHTML = h;
     body.scrollTop = body.scrollHeight;
   }
@@ -179,7 +186,7 @@
     setTimeout(fit, 0);
   }
 
-  /* one call to the Groq API, through the Android bridge when it exists */
+  /* one call through the native bridge, which holds the key */
   function ask(payload) {
     return new Promise(function (resolve) {
       const id = 'a' + (++A.seq);
@@ -195,21 +202,12 @@
       A.cbs[id] = finish;
       timer = setTimeout(function () { finish(0, ''); }, 120000);
       if (window.CanvasDesk && typeof window.CanvasDesk.aiChat === 'function') {
-        try { window.CanvasDesk.aiChat(JSON.stringify(payload), GROQ.key, id); }
+        try { window.CanvasDesk.aiChat(JSON.stringify(payload), id); }
         catch (e) { finish(0, ''); }
         return;
       }
-      if (window.fetch) {
-        fetch(GROQ.url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + GROQ.key },
-          body: JSON.stringify(payload)
-        }).then(function (r) {
-          return r.text().then(function (t) { finish(r.status, t); });
-        }).catch(function () { finish(0, ''); });
-        return;
-      }
-      finish(0, '');
+      /* no bridge means no key: -2 shows "Key missing" */
+      finish(-2, '');
     });
   }
 
@@ -218,7 +216,74 @@
     if (f) f(+status || 0, text);
   };
 
-  async function send() {
+  function readReply(res) {
+    if (res.status !== 200) return '';
+    try {
+      const j = JSON.parse(res.body);
+      const c = j && j.choices && j.choices[0] && j.choices[0].message;
+      /* content only, never the reasoning field */
+      const t = c && typeof c.content === 'string' ? c.content.trim() : '';
+      return t;
+    } catch (e) {
+      return '';
+    }
+  }
+
+  async function runRequest(mode, list, think) {
+    const ctx = list.filter(function (m) {
+      return !m.thinking && !m.error && !m.greet && m.content;
+    }).slice(-MAXCTX).map(function (m) {
+      return { role: m.role, content: m.content };
+    });
+
+    const base = {
+      model: GROQ.model,
+      messages: [{ role: 'system', content: SYS[mode] }].concat(ctx),
+      stream: false,
+      max_tokens: MAX_TOKENS
+    };
+
+    let res = await ask(base);
+    let reply = '';
+    let msg = '';
+    let canRetry = false;
+
+    if (res.status === 0) msg = 'No internet';
+    else if (res.status === -2) msg = 'Key missing';
+    else {
+      reply = readReply(res);
+      if (!reply && res.status === 200) {
+        /* the model spent its budget thinking: try once with more room */
+        res = await ask(Object.assign({}, base, { max_tokens: MAX_TOKENS_RETRY }));
+        if (res.status === 0) msg = 'No internet';
+        else if (res.status === -2) msg = 'Key missing';
+        else {
+          reply = readReply(res);
+          if (!reply) {
+            msg = res.status === 200 ? 'No answer. Try again.' : 'Something went wrong. Try again.';
+            canRetry = true;
+          }
+        }
+      } else if (!reply) {
+        msg = 'Something went wrong. Try again.';
+        canRetry = true;
+      }
+    }
+
+    think.thinking = false;
+    if (reply) {
+      think.content = reply;
+    } else {
+      think.content = msg;
+      think.error = true;
+      if (canRetry) think.retry = true;
+    }
+    A.busy[mode] = false;
+    sendBtn.disabled = A.busy[A.mode];
+    render();
+  }
+
+  function send() {
     const text = input.value.trim();
     const mode = A.mode;
     if (!text || A.busy[mode]) return;
@@ -244,43 +309,22 @@
       return;
     }
 
-    const ctx = list.filter(function (m) {
-      return !m.thinking && !m.error && !m.greet;
-    }).slice(-MAXCTX).map(function (m) {
-      return { role: m.role, content: m.content };
-    });
+    runRequest(mode, list, think);
+  }
 
-    const payload = {
-      model: GROQ.model,
-      messages: [{ role: 'system', content: SYS[mode] }].concat(ctx),
-      stream: false
-    };
-
-    const res = await ask(payload);
-
-    if (list.indexOf(think) >= 0) {
-      think.thinking = false;
-      if (res.status !== 200) {
-        think.content = res.status === 0 ? 'No internet' : 'Something went wrong. Try again.';
-        think.error = true;
-      } else {
-        let reply = '';
-        try {
-          const j = JSON.parse(res.body);
-          reply = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content ? j.choices[0].message.content : '').trim();
-        } catch (e) { reply = ''; }
-        if (reply) {
-          think.content = reply;
-        } else {
-          think.content = 'Something went wrong. Try again.';
-          think.error = true;
-        }
-      }
-    }
-
-    A.busy[mode] = false;
-    sendBtn.disabled = A.busy[A.mode];
+  /* send the same question again, without a second user bubble */
+  function retryAt(i) {
+    const mode = A.mode;
+    const list = A.msgs[mode];
+    const m = list[i];
+    if (!m || !m.retry || A.busy[mode]) return;
+    list.splice(i, 1);
+    const think = { role: 'assistant', thinking: true, content: '' };
+    list.push(think);
+    A.busy[mode] = true;
+    sendBtn.disabled = true;
     render();
+    runRequest(mode, list, think);
   }
 
   page.addEventListener('click', function (e) {
@@ -289,6 +333,7 @@
     if (b.dataset.aiact === 'close') { close(); return; }
     if (b.id === 'aisw') { setMode(A.mode === 'chat' ? 'solver' : 'chat'); return; }
     if (b.id === 'aisend') { send(); return; }
+    if (b.dataset.aiRetry != null) { retryAt(+b.dataset.aiRetry); return; }
   });
 
   input.addEventListener('input', grow);
