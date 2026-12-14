@@ -11,7 +11,7 @@
 
   const SYS = {
     chat: 'You are a friendly helper inside a handwriting app for a tablet. Answer in short, plain English. Keep it clear. Do not write long essays unless the user asks.',
-    solver: 'You are a math solver. The user types a math question, short or long. Reply in this shape only: the first line starts with "Answer: " and holds the final answer by itself. Then one blank line. Then the steps, each on its own line, numbered 1., 2., 3., in plain text. Be short. No markdown, no code blocks, no emoji.'
+    solver: 'You are a math solver. The user types a math question, short or long. Reply in this shape only: the first line starts with "Answer: " and holds the final answer by itself. Then one blank line. Then the steps, each on its own line, numbered 1., 2., 3., in plain text. Be short. No markdown, no code blocks, no emoji, no LaTeX and no dollar signs. Write math in plain text, for example 7 * 6 = 42.'
   };
   const GREET = { chat: 'Hi Vishesh, what can I help with?', solver: 'Type a math question' };
   const MAXCTX = 10;
@@ -93,9 +93,21 @@
 
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
+  /* some models still add LaTeX; turn the common parts into plain text */
+  function plainMath(t) {
+    return String(t)
+      .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '($1)/($2)')
+      .replace(/\\times|\\cdot/g, '×')
+      .replace(/\\div/g, '÷')
+      .replace(/\\sqrt/g, '√')
+      .replace(/\\pi/g, 'π')
+      .replace(/\\left|\\right/g, '')
+      .replace(/\\[()\[\]]/g, '');
+  }
+
   /* the answer line gets the purple highlight */
   function fmt(text, mode) {
-    const lines = esc(text).split('\n');
+    const lines = esc(mode === 'solver' ? plainMath(text) : text).split('\n');
     if (mode === 'solver') {
       return lines.map(function (line) {
         const m = line.match(/^\s*(?:<b>)?\s*answer\s*(?:<\/b>)?\s*:\s*(.*)$/i);
