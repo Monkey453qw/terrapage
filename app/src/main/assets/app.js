@@ -266,9 +266,9 @@ function placeDock(x,y,store=true){
  dock.style.right='auto';
  dock.style.bottom='auto';
  dock.style.transform='none';
- dockBtn.style.left=(x+w/2)+'px';
- dockBtn.style.top=(y+h+10)+'px';
- dockBtn.style.bottom='auto';
+ dockBtn.style.left='50%';
+ dockBtn.style.top='auto';
+ dockBtn.style.bottom='16px';
  if(store){
   try{
    localStorage.setItem('deskDock',JSON.stringify({x,y}));
