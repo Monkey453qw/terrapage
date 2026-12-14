@@ -132,9 +132,20 @@ class MainActivity : Activity() {
         }
 
         /* The page runs from file://, so a plain fetch can be blocked. This bridge posts
-           the request on a background thread and hands the answer back to the page. */
+           the request on a background thread and hands the answer back to the page.
+           The key comes from the build (BuildConfig.GROQ_KEY), never from the page. */
         @JavascriptInterface
-        fun aiChat(payload: String, key: String, id: String) {
+        fun aiChat(payload: String, id: String) {
+            val key = BuildConfig.GROQ_KEY
+            if (key.isBlank()) {
+                ui.post {
+                    web.evaluateJavascript(
+                        "window.__aiCb&&window.__aiCb(${JSONObject.quote(id)},-2,\"\")",
+                        null
+                    )
+                }
+                return
+            }
             Thread {
                 var status = 0
                 var body = ""
