@@ -1,47 +1,106 @@
+<div align="center">
+
+<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="120" alt="TerraPage icon">
+
 # TerraPage
 
-TerraPage is an offline handwriting canvas for Android tablets. It is one HTML
-file inside a thin WebView shell. It has no internet permission and makes no
-network calls, so it works fully offline.
+**A fast, fully offline handwriting canvas for Android tablets.**
 
-## What is in the app
+Pen, highlighter and a smart eraser on an infinite canvas, with a floating
+calculator, a unit converter, an OMR answer sheet and one-tap PNG export.
 
-- **Pen, highlighter and eraser** with colour, size and opacity. The eraser has
-  pixel, stroke and lasso modes.
-- **Infinite canvas**: pinch to zoom, two fingers to pan, and a zoom lock button
-  that keeps the zoom level while panning still works.
-- **Undo and redo** with the last 10 steps kept.
-- **Calculator card** with a live result and a tape of past results.
-- **Units card** with a dark unit picker that groups the units and ticks the
-  current one.
-- **Answer sheet (OMR)**: choose 25, 50, 100, 150 or 200 questions, or type an
-  exact count. Fill the bubbles in five columns, then fill the answer key the
-  same way. TerraPage scores the sheet and shows total, attempted, correct,
-  wrong, blank and accuracy, with a per-question card grid. Leave the sheet and
-  come back: every mark and the scroll position stay. The sheet also survives an
-  app restart.
-- **One-tap PNG export** of what you see. The app saves the PNG to
-  `Pictures/TerraPage`, or opens the Android share sheet when saving is not
-  possible.
-- Everything you draw and your tool settings are restored after a restart.
+[![Build APK](https://github.com/Monkey453qw/terrapage/actions/workflows/apk.yml/badge.svg)](https://github.com/Monkey453qw/terrapage/actions/workflows/apk.yml)
+[![Latest release](https://img.shields.io/github/v/release/Monkey453qw/terrapage?label=latest%20APK&color=8b5cf6)](https://github.com/Monkey453qw/terrapage/releases/latest)
+[![License](https://img.shields.io/badge/license-MIT-8b5cf6)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Android%207.0%2B%20%C2%B7%20arm64--v8a-8b5cf6)](#requirements)
+
+[Download](#install) · [Features](#features) · [Build](#build-from-source) · [How it works](#architecture)
+
+</div>
+
+---
+
+## Overview
+
+TerraPage turns a tablet into a sheet of paper that never runs out. It opens in
+under a second, draws with pressure-free, low-latency strokes, and keeps every
+page on the device. There is no account, no sync, no telemetry and no network
+permission at all: the app package does not request `INTERNET`, so the Android
+system itself stops any network call.
+
+The whole canvas is one HTML document inside a thin native WebView shell. The
+shell adds only what a web page cannot do on its own: saving a PNG to
+`Pictures/TerraPage`, the Android share sheet, and a stable signing key so
+updates install over the previous version.
+
+## Features
+
+| | |
+|---|---|
+| **Writing** | Pen and highlighter with colour, size and opacity. Smooth strokes built from a quadratic curve fit. Tap to leave a dot. |
+| **Erasing** | Pixel, stroke and lasso modes. *Scribble to erase*: scrub the pen to and fro over the same ink and it goes, without changing tools. A sensitivity slider sets how many passes are needed, so ordinary writing and cursive are never mistaken for a scribble. |
+| **Infinite canvas** | Pinch to zoom, two fingers to pan, zoom lock, and a one-tap reset. The zoom level, pen colour and pen size survive a restart. |
+| **Selection** | Marquee select, move, duplicate and delete. Undo and redo keep the last 10 steps. |
+| **Calculator** | Floating card with a live result, trigonometry in degrees or radians, and a tape of past results that you can drop onto the canvas. |
+| **Unit converter** | Length, mass, area, volume, time, speed, pressure, energy, force and temperature, with a grouped unit picker. |
+| **Answer sheet (OMR)** | 25 to 200 questions or an exact count. Fill bubbles in five columns, then fill the answer key the same way. TerraPage scores the sheet and shows total, attempted, correct, wrong, blank and accuracy, with a per-question grid. Marks and scroll position are kept when you leave the sheet, and after a restart. |
+| **Export** | One tap saves a 2× PNG of the page to `Pictures/TerraPage`, or opens the Android share sheet. The toolbar and zoom controls are left out of the image. |
+| **Layout** | The answer sheet opens as a side panel over a dimmed, blurred canvas. The floating toolbar can be dragged anywhere and stays where you leave it. |
 
 ## Install
 
-1. Open the latest release: <https://github.com/Monkey453qw/terrapage/releases>
+1. Open the [latest release](https://github.com/Monkey453qw/terrapage/releases/latest).
 2. Download `terrapage-arm64-v8a.apk`.
-3. Open the file on the tablet. Android asks you to allow installs from this
-   source: allow it for your browser or file manager, then install.
-4. The app needs no other permission. It never uses the network.
+3. Open the file on the tablet. Android asks to allow installs from this source:
+   allow it for your browser or file manager, then install.
 
-The APK is built for `arm64-v8a` only, so it runs on current 64-bit Android
-tablets (Android 7.0 and newer).
+Updates install over the previous version and keep your pages. The APK is
+signed with one fixed key for every build, so there is nothing to uninstall.
 
-## Build
+### Requirements
+
+- Android 7.0 (API 24) or newer
+- 64-bit ARM device (`arm64-v8a`)
+- About 1 MB of storage
+
+## Build from source
+
+You need JDK 17 and the Android SDK with platform 34 and build-tools 34.0.0.
 
 ```sh
 ./gradlew assembleDebug
 ```
 
-The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`.
-GitHub Actions builds the same APK on every push to `main` and attaches it to a
-release tagged `apk-<run number>`.
+The APK lands at `app/build/outputs/apk/debug/app-debug.apk`.
+
+Every push to `main` also builds the APK on GitHub Actions and attaches it to a
+release tagged `apk-<run number>`. To build a release yourself, put a PKCS12
+keystore at `keystore/terrapage.p12` and run:
+
+```sh
+./gradlew assembleRelease
+```
+
+## Architecture
+
+```
+app/src/main/assets/index.html   markup and styling for the whole UI
+app/src/main/assets/app.js       canvas engine, tools, dock, export, scribble detection
+app/src/main/assets/omr.js       answer sheet: bubbles, key, scoring
+app/src/main/java/...            WebView shell, PNG saving, share intent
+.github/workflows/apk.yml        CI: builds and signs the APK, publishes a release
+tools/make_mipmaps.sh            rebuilds launcher icons from one source image
+```
+
+- **Rendering.** The canvas draws only what is on screen, in screen space, with
+  the document transform applied to the context. Strokes are stored once in
+  world coordinates and never re-sampled.
+- **State.** Pages and tool settings live in `localStorage`, so a restart
+  restores exactly what was open.
+- **Safety.** No network permission, no third-party libraries at runtime, no
+  analytics, and no file access outside the app's own folder and the Pictures
+  folder it writes to.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
