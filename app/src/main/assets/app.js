@@ -143,6 +143,7 @@ document.addEventListener('click',e=>{
 function itemTo(g,it){
  if(it.t==='x'){g.globalAlpha=1;g.fillStyle=col(it.c);g.font=FONT;g.fillText(it.s,it.x,it.y);return}
  const p=it.p;g.globalAlpha=it.a;g.lineWidth=it.w;g.lineCap=g.lineJoin='round';g.strokeStyle=col(it.c);
+ if(p.length<4){g.beginPath();g.arc(p[0],p[1],Math.max(it.w/2,.6),0,6.2832);g.fillStyle=col(it.c);g.fill();return}
  g.beginPath();g.moveTo(p[0],p[1]);
  for(let i=2;i<p.length-2;i+=2)g.quadraticCurveTo(p[i],p[i+1],(p[i]+p[i+2])/2,(p[i+1]+p[i+3])/2);
  g.lineTo(p[p.length-2],p[p.length-1]);g.stroke()}
@@ -181,3 +182,8 @@ document.querySelectorAll('[aria-label]').forEach(b=>{b.title=KT[b.dataset.tool]
 try{const s=JSON.parse(localStorage.getItem('deskv1')||'[]');if(Array.isArray(s))items=s}catch(e){}
 buildPops();addEventListener('resize',fit);fit();showCalc();fillUnits();sync();
 $('#calc').style.cssText+=`left:${Math.max(12,W-340)}px;top:64px`;$('#conv').style.cssText+=`left:${Math.min(16,W/6)}px;top:70px`;
+/* a quick tap makes a stroke with one point, and canvas does not stroke a zero-length path, so draw it as a dot */
+const drawStroke=drawItem;
+drawItem=function(it){
+ if(it.t==='s'&&it.p.length<4){cx.globalAlpha=it.a;cx.beginPath();cx.arc(it.p[0],it.p[1],Math.max(it.w/2,.6),0,6.2832);cx.fillStyle=col(it.c);cx.fill();return}
+ drawStroke(it)};
