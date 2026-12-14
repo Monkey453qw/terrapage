@@ -1,21 +1,27 @@
 #!/bin/sh
 # Make the legacy launcher mipmaps from the one icon source:
 # app/src/main/res/drawable-nodpi/ic_launcher_foreground.webp
-# Needs ImageMagick (magick or convert). No redraw, no tint, no other source.
+# Uses Pillow (installed if missing). No redraw, no tint, no other source.
 set -e
 cd "$(dirname "$0")/.."
 
-IM=$(command -v magick || command -v convert)
 SRC=app/src/main/res/drawable-nodpi/ic_launcher_foreground.webp
+python3 -c 'import PIL' 2>/dev/null || python3 -m pip install --quiet --break-system-packages pillow
 
-for pair in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
-  d=${pair%%:*}
-  n=${pair##*:}
-  out=app/src/main/res/mipmap-$d
-  mkdir -p "$out"
-  "$IM" "$SRC" -resize ${n}x${n} "$out/ic_launcher.png"
-  "$IM" "$SRC" -resize ${n}x${n} \
-    \( -size ${n}x${n} xc:none -fill white -draw "circle $((n / 2)),$((n / 2)) $((n / 2)),0" \) \
-    -compose DstIn -composite "$out/ic_launcher_round.png"
-  echo "made $out $n"
-done
+python3 - "$SRC" <<'PY'
+import os, sys
+from PIL import Image, ImageDraw
+
+base = Image.open(sys.argv[1]).convert('RGBA')
+for density, n in [('mdpi', 48), ('hdpi', 72), ('xhdpi', 96), ('xxhdpi', 144), ('xxxhdpi', 192)]:
+    out = 'app/src/main/res/mipmap-' + density
+    os.makedirs(out, exist_ok=True)
+    square = base.resize((n, n), Image.LANCZOS)
+    square.save(out + '/ic_launcher.png')
+    big = Image.new('L', (n * 4, n * 4), 0)
+    ImageDraw.Draw(big).ellipse((0, 0, n * 4 - 1, n * 4 - 1), fill=255)
+    round_icon = square.copy()
+    round_icon.putalpha(big.resize((n, n), Image.LANCZOS))
+    round_icon.save(out + '/ic_launcher_round.png')
+    print('made', out, n)
+PY
