@@ -9,7 +9,7 @@ if(!S.erase.sens)S.erase.sens=2;
 if(S.erase.mode==='scribble')S.erase.mode='pixel';
 function buildPops(){
  for(const t of['pen','mark'])$('#pop-'+t).innerHTML=`<div class="well"><svg viewBox="0 0 240 60" width="100%" height="60"><path d="M16 40C54 6 86 6 114 30s70 22 110-14" fill="none" stroke-linecap="round"/></svg></div><div class="lab"><span>Colour</span></div><div class="swatches">${SW}<label class="sw custom" aria-label="Custom colour"><input type="color" data-k="c"></label></div><div class="lab"><span>Size</span><b data-v="w"></b></div>${RNG('w',t==='pen'?1:6,t==='pen'?24:48)}<div class="lab"><span>Opacity</span><b data-v="a"></b></div>${RNG('a',10,100,5)}`;
- $('#pop-erase').innerHTML=`<div class="seg">${SEGS.map(([m,l])=>`<button data-em="${m}">${l}</button>`).join('')}</div><p class="desc"></p><div class="szrow"><div class="lab"><span>Size</span><b data-v="w"></b></div>${RNG('w',6,60)}</div><div class="srow"><span>Scribble to erase<br><small>Use the pen to scribble strokes away</small></span><button class="tgl" data-scribble aria-pressed="false" aria-label="Scribble to erase"><i></i></button></div><div class="sensrow"><div class="lab"><span>Sensitivity</span><b data-v="sens"></b></div>${RNG('sens',10,40,1)}</div><button class="danger" data-act="clear">Clear canvas</button>`}
+ $('#pop-erase').innerHTML=`<div class="seg">${SEGS.map(([m,l])=>`<button data-em="${m}">${l}</button>`).join('')}</div><p class="desc"></p><div class="szrow"><div class="lab"><span>Size</span><b data-v="w"></b></div>${RNG('w',6,60)}</div><div class="srow"><span>Scribble to erase<br><small>Scrub back and forth over strokes</small></span><button class="tgl" data-scribble aria-pressed="false" aria-label="Scribble to erase"><i></i></button></div><div class="sensrow"><div class="lab"><span>Sensitivity</span><b data-v="sens"></b></div>${RNG('sens',10,40,1)}</div><button class="danger" data-act="clear">Clear canvas</button>`}
 function refreshPop(t){const el=$('#pop-'+t),s=S[t];
  el.querySelectorAll('input[type=range]').forEach(r=>{const k=r.dataset.k;
   const v=k==='a'?Math.round(s.a*100):k==='sens'?Math.round((s.sens||2)*10):s.w;
@@ -18,7 +18,7 @@ function refreshPop(t){const el=$('#pop-'+t),s=S[t];
  if(t==='erase'){el.querySelectorAll('[data-em]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.em===s.mode));el.querySelector('.desc').textContent=DESC[s.mode]||'';
   const tg=el.querySelector('[data-scribble]');if(tg)tg.setAttribute('aria-pressed',S.erase.scribble?'true':'false');
   const sr=el.querySelector('.sensrow');if(sr)sr.hidden=!S.erase.scribble;
-  el.querySelector('.szrow').hidden=!!S.erase.scribble;
+  el.querySelector('.szrow').hidden=false;
   return}
  el.querySelectorAll('.sw[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===s.c));
  const cu=el.querySelector('.custom'),own=!COLORS.includes(s.c);cu.setAttribute('aria-pressed',own);own?cu.style.setProperty('--c',s.c):cu.style.removeProperty('--c');
@@ -60,7 +60,7 @@ addEventListener('keydown',e=>{
 document.addEventListener('click',e=>{
  if(!e.target.closest('#dock'))closePops();
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
- if(b.closest('.pop')&&'scribble' in d){S.erase.scribble=!S.erase.scribble;hap();refreshPop('erase');saveS();toast(S.erase.scribble?'Pen now scribbles to erase':'Pen draws again');return}
+ if(b.closest('.pop')&&'scribble' in d){S.erase.scribble=!S.erase.scribble;hap();refreshPop('erase');saveS();toast(S.erase.scribble?'Scribble on - scrub to erase':'Scribble off');return}
  if(b.closest('.pop')&&(d.c||d.em)){const t=b.closest('.pop').id.slice(4),s=S[t];if(d.c)s.c=d.c;if(d.em)s.mode=d.em;hap();refreshPop(t);saveS();return}
  if(d.tool){const t=d.tool;hap();
   if(t===tool&&S[t]){const open=$('#pop-'+t).classList.contains('open');closePops();if(!open)openPop(t)}else setTool(t);
@@ -187,27 +187,28 @@ function exportPng(){
  else{const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();toast('PNG saved')}
  window.__lastPng=url}
 function exportDone(msg){toast(msg||'Saved to Pictures')}
-/* scribble to erase: when the switch is on, the pen wipes whole strokes it crosses */
-let penScr=false;
-const erasePlain=eraseAt;
-eraseAt=function(x,y){
- if(penScr){const m=S.erase.mode,w=S.erase.w;
-  S.erase.mode='stroke';S.erase.w=Math.round((S.erase.sens||2)*44);
-  try{erasePlain(x,y)}finally{S.erase.mode=m;S.erase.w=w}
-  return}
- erasePlain(x,y)};
-const downPlain=cv.onpointerdown;
-cv.onpointerdown=e=>{
- if(tool!=='pen'||!S.erase.scribble)return downPlain(e);
- cv.setPointerCapture(e.pointerId);closePops();dock.classList.add('away');
- if(e.pointerType==='pen')penSeen=true;
- const q=P(e);
- if(e.pointerType==='touch'){pts.set(e.pointerId,q);
-  if(pts.size===2){cur=null;pan=null;drag=null;lassoPts=null;erasing=null;const[a,b]=[...pts.values()];pinch={d:dist(a,b),z:view.z,vx:view.x,vy:view.y,m:mid(a,b)};draw();return}}
- if(pinch)return;
- if(e.pointerType==='touch'&&penSeen){pan={x:q[0],y:q[1],vx:view.x,vy:view.y};return}
- const[x,y]=toW(...q);
- penScr=true;erasing=items;eraseAt(x,y)};
+/* scribble to erase: the pen draws as usual, and a back and forth scrub wipes the strokes it touches on lift */
+function isScribble(p){
+ if(p.length<10)return false;
+ let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,L=0;
+ for(let i=0;i<p.length;i+=2){x0=Math.min(x0,p[i]);x1=Math.max(x1,p[i]);y0=Math.min(y0,p[i+1]);y1=Math.max(y1,p[i+1]);
+  if(i>=2)L+=Math.hypot(p[i]-p[i-2],p[i+1]-p[i-1])}
+ const d=Math.hypot(x1-x0,y1-y0)||1;
+ if(L/d<3.2)return false;
+ let turns=0,prev=0,scratch=3/view.z;
+ for(let i=2;i<p.length;i+=2){const dx=p[i]-p[i-2];if(Math.abs(dx)>scratch){const s=dx>0?1:-1;if(prev&&s!==prev)turns++;prev=s}}
+ return turns>=3}
+function scribbleHits(p){
+ const R=((S.erase.sens||2)*22)/view.z,out=new Set(),xs=[],ys=[];
+ for(let i=0;i<p.length;i+=2){xs.push(p[i]);ys.push(p[i+1])}
+ const step=Math.max(1,Math.floor(xs.length/140));
+ for(const it of items){
+  if(it.t==='x'){const b=bounds([it]);
+   for(let k=0;k<xs.length;k+=step){if(xs[k]>b.x0-R&&xs[k]<b.x1+R&&ys[k]>b.y0-R&&ys[k]<b.y1+R){out.add(it);break}}
+   continue}
+  const rr=R+it.w/2;let got=false;
+  for(let i=0;i<it.p.length&&!got;i+=2)for(let k=0;k<xs.length;k+=step){if(Math.hypot(it.p[i]-xs[k],it.p[i+1]-ys[k])<rr){out.add(it);got=true;break}}}
+ return out}
 /* toolbar: it folds away while you draw and only comes back when you tap the handle */
 const dockBtn=document.createElement('button');
 const dockCss=document.createElement('style');
@@ -228,7 +229,14 @@ let dockUp=true;
 function dockShow(v){dockUp=v;dock.classList.toggle('away',!v);dockBtn.classList.toggle('show',!v)}
 dockBtn.addEventListener('click',e=>{e.stopPropagation();hap();dockShow(true)});
 const upPlain=up;
-up=function(e){upPlain(e);penScr=false;if(!dockUp)dockShow(false)};
+up=function(e){
+ if(S.erase.scribble&&tool==='pen'&&cur&&isScribble(cur.p)){
+  const gone=scribbleHits(cur.p);
+  cur=null;pts.delete(e.pointerId);if(pts.size<2)pinch=null;pan=null;drag=null;lassoPts=null;erasing=null;
+  if(!pts.size)dockShow(false);
+  if(gone.size){commit(items.filter(it=>!gone.has(it)));hap();toast(gone.size===1?'Stroke scribbled away':gone.size+' strokes scribbled away','Undo',undo)}
+  draw();return}
+ upPlain(e);if(!dockUp)dockShow(false)};
 cv.onpointerup=cv.onpointercancel=up;
 /* init */
 document.querySelectorAll('[data-ic]').forEach(b=>b.innerHTML=svg(b.dataset.ic));
