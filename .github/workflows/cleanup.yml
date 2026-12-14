@@ -1,6 +1,6 @@
 name: Cleanup
 
-# Housekeeping: remove every release and tag except v0.1, and clear old runs.
+# Housekeeping: remove every release and tag except v0.2, and clear old runs.
 
 on:
   workflow_dispatch:
@@ -17,12 +17,12 @@ jobs:
   clean:
     runs-on: ubuntu-24.04
     steps:
-      - name: Delete every release and tag except v0.1
+      - name: Delete every release and tag except v0.2
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -u
-          KEEP="v0.1"
+          KEEP="v0.2"
           echo "Keeping release $KEEP"
 
           echo "--- releases (drafts included) ---"
