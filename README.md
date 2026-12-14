@@ -24,14 +24,14 @@ calculator, a unit converter, an OMR answer sheet and one-tap PNG export.
 
 TerraPage turns a tablet into a sheet of paper that never runs out. It opens in
 under a second, draws with pressure-free, low-latency strokes, and keeps every
-page on the device. There is no account, no sync, no telemetry and no network
-permission at all: the app package does not request `INTERNET`, so the Android
-system itself stops any network call.
+page on the device. There is no account, no sync and no telemetry. The only
+network use is the optional AI chat, which sends your message to Groq and
+nothing else. Every other feature works with no internet at all.
 
 The whole canvas is one HTML document inside a thin native WebView shell. The
 shell adds only what a web page cannot do on its own: saving a PNG to
-`Pictures/TerraPage`, the Android share sheet, and a stable signing key so
-updates install over the previous version.
+`Pictures/TerraPage`, the Android share sheet, a small network bridge for the
+AI page, and a stable signing key so updates install over the previous version.
 
 ## Features
 
@@ -44,8 +44,24 @@ updates install over the previous version.
 | **Calculator** | Floating card with a live result, trigonometry in degrees or radians, and a tape of past results that you can drop onto the canvas. |
 | **Unit converter** | Length, mass, area, volume, time, speed, pressure, energy, force and temperature, with a grouped unit picker. |
 | **Answer sheet (OMR)** | 25 to 200 questions or an exact count. Fill bubbles in five columns, then fill the answer key the same way. TerraPage scores the sheet and shows total, attempted, correct, wrong, blank and accuracy, with a per-question grid. Marks and scroll position are kept when you leave the sheet, and after a restart. |
-| **Export** | One tap saves a 2× PNG of the page to `Pictures/TerraPage`, or opens the Android share sheet. The toolbar and zoom controls are left out of the image. |
+| **AI chat and math solver** | A full-screen page from the sparkle button in the toolbar. Two modes, AI Chat and Math Solver, each with its own conversation. Math answers print the final answer first, then numbered steps. |
+| **Export** | One tap saves a 2x PNG of the page to `Pictures/TerraPage`, or opens the Android share sheet. The toolbar and zoom controls are left out of the image. |
 | **Layout** | The answer sheet opens as a side panel over a dimmed, blurred canvas. The floating toolbar can be dragged anywhere and stays where you leave it. |
+
+## AI chat and math solver
+
+Tap the sparkle button in the toolbar, just before the calculator. The page has
+a switch at the top: **AI Chat** for normal questions, **Math Solver** for a sum,
+an equation or a word problem. In solver mode the reply shows an **Answer:** line
+first, then the steps, numbered.
+
+The page keeps the last 10 messages as context. It needs internet; the drawing,
+the answer sheet and the calculator do not. Without internet it shows
+`No internet` and stops.
+
+The app uses the free Groq plan with the `openai/gpt-oss-120b` model. That plan
+allows **30 requests a minute and 1,000 requests a day**. The key sits in one
+place, `app/src/main/assets/ai.js`, so you can change it there.
 
 ## Install
 
@@ -73,9 +89,9 @@ You need JDK 17 and the Android SDK with platform 34 and build-tools 34.0.0.
 
 The APK lands at `app/build/outputs/apk/debug/app-debug.apk`.
 
-Every push to `main` also builds the APK on GitHub Actions and attaches it to a
-release tagged `apk-<run number>`. To build a release yourself, put a PKCS12
-keystore at `keystore/terrapage.p12` and run:
+Every push to `main` also builds the APK on GitHub Actions and attaches it to
+the `v0.1` release. To build a release yourself, put a PKCS12 keystore at
+`keystore/terrapage.p12` and run:
 
 ```sh
 ./gradlew assembleRelease
@@ -87,7 +103,8 @@ keystore at `keystore/terrapage.p12` and run:
 app/src/main/assets/index.html   markup and styling for the whole UI
 app/src/main/assets/app.js       canvas engine, tools, dock, export, scribble detection
 app/src/main/assets/omr.js       answer sheet: bubbles, key, scoring
-app/src/main/java/...            WebView shell, PNG saving, share intent
+app/src/main/assets/ai.js        AI chat and math solver page, Groq call
+app/src/main/java/...            WebView shell, PNG saving, share intent, AI bridge
 .github/workflows/apk.yml        CI: builds and signs the APK, publishes a release
 tools/make_mipmaps.sh            rebuilds launcher icons from one source image
 ```
@@ -97,9 +114,9 @@ tools/make_mipmaps.sh            rebuilds launcher icons from one source image
   world coordinates and never re-sampled.
 - **State.** Pages and tool settings live in `localStorage`, so a restart
   restores exactly what was open.
-- **Safety.** No network permission, no third-party libraries at runtime, no
-  analytics, and no file access outside the app's own folder and the Pictures
-  folder it writes to.
+- **Safety.** No third-party libraries at runtime, no analytics, and no file
+  access outside the app's own folder and the Pictures folder it writes to.
+  Network access is used only for the AI page, through one native bridge.
 
 ## License
 
