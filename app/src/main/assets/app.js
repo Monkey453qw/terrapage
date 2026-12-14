@@ -84,7 +84,7 @@ function evalEx(s){
  let t=s.replace(/π/g,'PI').replace(/√/g,'sqrt').replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/\^/g,'**').replace(/\be\b/g,'E');
  t=t.replace(/(\d|\)|PI|E)\s*(?=[a-zA-Z(])/g,'$1*');
  if(!/^[\d+\-*/().\s]*$/.test(t.replace(/\b(asin|acos|atan|sin|cos|tan|log|ln|sqrt|PI|E)\b/g,'')))throw 0;
- const r=x=>deg?x*180/Math.PI:x,d=x=>deg?x*180/Math.PI:x;
+ const r=x=>deg?x*Math.PI/180:x,d=x=>deg?x*180/Math.PI:x;
  let v=new Function('sin','cos','tan','asin','acos','atan','log','ln','sqrt','PI','E','return ('+t+')')(
   x=>Math.sin(r(x)),x=>Math.cos(r(x)),x=>Math.tan(r(x)),x=>d(Math.asin(x)),x=>d(Math.acos(x)),x=>d(Math.atan(x)),Math.log10,Math.log,Math.sqrt,Math.PI,Math.E);
  if(typeof v!=='number'||!isFinite(v))throw 0;if(Math.abs(v)<1e-12)v=0;return +v.toPrecision(12)}
