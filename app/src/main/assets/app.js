@@ -10,7 +10,7 @@ if(S.erase.mode==='scribble')S.erase.mode='pixel';
 const sens=()=>+S.erase.sens||1.5;
 function buildPops(){
  for(const t of['pen','mark'])$('#pop-'+t).innerHTML=`<div class="well"><svg viewBox="0 0 240 60" width="100%" height="60"><path d="M16 40C54 6 86 6 114 30s70 22 110-14" fill="none" stroke-linecap="round"/></svg></div><div class="lab"><span>Colour</span></div><div class="swatches">${SW}<label class="sw custom" aria-label="Custom colour"><input type="color" data-k="c"></label></div><div class="lab"><span>Size</span><b data-v="w"></b></div>${RNG('w',t==='pen'?1:6,t==='pen'?24:48)}<div class="lab"><span>Opacity</span><b data-v="a"></b></div>${RNG('a',10,100,5)}`;
- $('#pop-erase').innerHTML=`<div class="seg">${SEGS.map(([m,l])=>`<button data-em="${m}">${l}</button>`).join('')}</div><p class="desc"></p><div class="szrow"><div class="lab"><span>Size</span><b data-v="w"></b></div>${RNG('w',6,60)}</div><div class="srow"><span>Scribble to erase<br><small>Scrub back and forth over ink</small></span><button class="tgl" data-scribble aria-pressed="false" aria-label="Scribble to erase"><i></i></button></div><div class="sensrow"><div class="lab"><span>Sensitivity</span><b data-v="sens"></b></div>${RNG('sens',0.5,4,0.5)}<p class="desc">Low is safer while writing. High erases sooner.</p></div><button class="danger" data-act="clear">Clear canvas</button>`}
+ $('#pop-erase').innerHTML=`<div class="seg">${SEGS.map(([m,l])=>`<button data-em="${m}">${l}</button>`).join('')}</div><p class="desc"></p><div class="szrow"><div class="lab"><span>Size</span><b data-v="w"></b></div>${RNG('w',6,60)}</div><div class="srow"><span>Scribble to erase<br><small>Scrub to and fro over the same ink</small></span><button class="tgl" data-scribble aria-pressed="false" aria-label="Scribble to erase"><i></i></button></div><div class="sensrow"><div class="lab"><span>Sensitivity</span><b data-v="sens"></b></div>${RNG('sens',0.5,4,0.5)}<p class="desc">Low needs more passes, so writing stays safe.</p></div><button class="danger" data-act="clear">Clear canvas</button>`}
 function refreshPop(t){const el=$('#pop-'+t),s=S[t];
  el.querySelectorAll('input[type=range]').forEach(r=>{const k=r.dataset.k;
   const v=k==='a'?Math.round(s.a*100):k==='sens'?sens():s.w;
@@ -187,18 +187,29 @@ function exportPng(){
  else{const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();toast('PNG saved')}
  window.__lastPng=url}
 function exportDone(msg){toast(msg||'Saved to Pictures')}
-/* scribble to erase: the pen draws as usual, and a scrub back and forth over ink removes it on lift */
+/* scribble to erase: counts how often the stroke comes back over the same spot */
 function isScribble(p){
  const n=p.length/2;if(n<12)return false;
  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,L=0;
  for(let i=0;i<n;i++){const x=p[2*i],y=p[2*i+1];x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
   if(i)L+=Math.hypot(x-p[2*i-2],y-p[2*i-1])}
  const d=Math.hypot(x1-x0,y1-y0)||1;
- if(L/d<2)return false;
- const k=4,gap=6/view.z;let rev=0,prev=0;
- for(let i=k;i<n-k;i++){const dx=p[2*(i+k)]-p[2*(i-k)];if(Math.abs(dx)<gap)continue;const s=dx>0?1:-1;if(prev&&s!==prev)rev++;prev=s}
- const v=sens(),need=v<=1?4:v<=2?3:2;
- return rev>=need}
+ if(L/d<1.5)return false;
+ const cs=20/view.z,step=6/view.z,gap=3;
+ const xs=[p[0]],ys=[p[1]];let carry=0;
+ for(let i=1;i<n;i++){
+  const ax=p[2*i-2],ay=p[2*i-1],bx=p[2*i],by=p[2*i+1],seg=Math.hypot(bx-ax,by-ay);
+  if(seg<1e-9)continue;
+  let dd=step-carry;
+  while(dd<=seg){const t=dd/seg;xs.push(ax+(bx-ax)*t);ys.push(ay+(by-ay)*t);dd+=step}
+  carry=seg-(dd-step)}
+ let maxp=0;const seen=new Map(),cnt=new Map();
+ for(let i=0;i<xs.length;i++){
+  const k=Math.floor(xs[i]/cs)+','+Math.floor(ys[i]/cs),prev=seen.get(k);
+  if(prev!=null&&i>prev+gap){const v=(cnt.get(k)||0)+1;cnt.set(k,v);if(v>maxp)maxp=v}
+  seen.set(k,i)}
+ const need=Math.min(4,Math.max(1,5-Math.round(sens())));
+ return maxp>=need}
 function scribbleHits(p){
  const R=(sens()*22)/view.z,out=new Set(),xs=[],ys=[];
  for(let i=0;i<p.length;i+=2){xs.push(p[i]);ys.push(p[i+1])}
