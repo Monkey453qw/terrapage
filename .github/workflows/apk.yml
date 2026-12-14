@@ -74,14 +74,20 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Attach APK to release
+      - name: Publish into the v0.1 release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="apk-${GITHUB_RUN_NUMBER}"
+          TAG="v0.1"
           APK=app/build/outputs/apk/debug/app-debug.apk
           cp "$APK" terrapage-arm64-v8a.apk
-          gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" --title "TerraPage APK ${GITHUB_RUN_NUMBER}" \
-              --notes "TerraPage debug APK, arm64-v8a, fully offline." --target "$GITHUB_SHA"
-          gh release upload "$TAG" terrapage-arm64-v8a.apk --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" terrapage-arm64-v8a.apk --clobber
+          else
+            gh release create "$TAG" \
+              --title "TerraPage v0.1" \
+              --target "$GITHUB_SHA" \
+              --latest \
+              --notes $'Offline handwriting canvas for Android tablets.\n\n**What is inside**\n\n- Pen, highlighter and eraser (pixel, stroke, lasso) with colour, size and opacity\n- Scribble to erase: scrub the pen to and fro over the same ink, with a sensitivity slider\n- Infinite canvas with pinch zoom, two-finger pan and zoom lock\n- Selection, duplicate and delete, with 10-step undo and redo\n- Floating calculator and unit converter cards\n- OMR answer sheet with bubbled answer key, scoring, accuracy and a side panel over the dimmed canvas\n- One-tap 2x PNG export, toolbar left out of the image\n\n**Install**\n\n1. Download `terrapage-arm64-v8a.apk`\n2. Open it on the tablet and allow installs from this source\n3. Needs Android 7.0 or newer on a 64-bit ARM device, about 1 MB\n\nThe app has no network permission and works fully offline. Updates install over the previous version and keep your pages.'
+            gh release upload "$TAG" terrapage-arm64-v8a.apk --clobber
+          fi

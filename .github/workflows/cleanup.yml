@@ -1,7 +1,6 @@
 name: Cleanup
 
-# Housekeeping: delete every workflow run and every release except the newest
-# build, so the runs page and the releases page stay readable.
+# Housekeeping: remove every release and every build tag except v0.1.
 
 on:
   workflow_dispatch:
@@ -18,45 +17,32 @@ jobs:
   clean:
     runs-on: ubuntu-24.04
     steps:
-      - name: Delete old runs, artifacts and releases
+      - name: Delete every release and tag except v0.1
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RUN_ID: ${{ github.run_id }}
         run: |
           set -u
+          KEEP="v0.1"
+          echo "Keeping release $KEEP"
 
-          KEEP_TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" -q '.[0].tag_name')"
-          echo "Keeping release $KEEP_TAG and run $RUN_ID"
-
-          echo "--- workflow runs ---"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" --paginate -q '.workflow_runs[].id' |
-          while read -r id; do
-            [ "$id" = "$RUN_ID" ] && continue
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/runs/$id" >/dev/null 2>&1 && echo "deleted run $id" || echo "skip run $id"
-          done
-
-          echo "--- artifacts ---"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --paginate -q '.artifacts[].id' |
-          while read -r id; do
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" >/dev/null 2>&1 || true
-          done
-
-          echo "--- releases ---"
+          echo "--- releases (drafts included) ---"
           for i in $(seq 1 300); do
-            tag="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" -q "[.[] | select(.tag_name != \"$KEEP_TAG\")][0].tag_name")"
-            if [ -z "$tag" ] || [ "$tag" = "null" ]; then break; fi
-            if gh release delete "$tag" --yes --cleanup-tag >/dev/null 2>&1; then
-              echo "deleted release $tag"
+            id="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" -q "[.[] | select(.tag_name != \"$KEEP\")][0].id")"
+            if [ -z "$id" ] || [ "$id" = "null" ]; then break; fi
+            tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/$id" -q '.tag_name')"
+            if gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id" >/dev/null 2>&1; then
+              echo "deleted release $id ($tag)"
             else
-              echo "could not delete $tag"
+              echo "could not delete release $id"
               break
             fi
           done
 
           echo "--- tags ---"
-          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/apk-" -q '.[].ref' |
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/" -q '.[].ref' |
           while read -r ref; do
-            [ "refs/tags/$KEEP_TAG" = "$ref" ] && continue
+            [ -z "$ref" ] && continue
+            case "$ref" in "refs/tags/$KEEP") continue;; esac
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/$ref" >/dev/null 2>&1 && echo "deleted $ref" || true
           done
 
