@@ -5,16 +5,17 @@ const SW=COLORS.map(c=>`<button class="sw" data-c="${c}" aria-label="Colour ${c}
 const RNG=(k,min,max,step=1)=>`<input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" aria-label="${k==='a'?'Opacity':k==='sens'?'Sensitivity':'Size'}">`;
 const DESC={pixel:'Erases only the part you touch.',stroke:'Removes whole strokes you touch.',lasso:'Draw a loop to delete everything inside.'};
 const SEGS=[['pixel','Pixel'],['stroke','Stroke'],['lasso','Lasso']];
-if(!S.erase.sens)S.erase.sens=2;
+if(!S.erase.sens)S.erase.sens=1.5;
 if(S.erase.mode==='scribble')S.erase.mode='pixel';
+const sens=()=>+S.erase.sens||1.5;
 function buildPops(){
  for(const t of['pen','mark'])$('#pop-'+t).innerHTML=`<div class="well"><svg viewBox="0 0 240 60" width="100%" height="60"><path d="M16 40C54 6 86 6 114 30s70 22 110-14" fill="none" stroke-linecap="round"/></svg></div><div class="lab"><span>Colour</span></div><div class="swatches">${SW}<label class="sw custom" aria-label="Custom colour"><input type="color" data-k="c"></label></div><div class="lab"><span>Size</span><b data-v="w"></b></div>${RNG('w',t==='pen'?1:6,t==='pen'?24:48)}<div class="lab"><span>Opacity</span><b data-v="a"></b></div>${RNG('a',10,100,5)}`;
- $('#pop-erase').innerHTML=`<div class="seg">${SEGS.map(([m,l])=>`<button data-em="${m}">${l}</button>`).join('')}</div><p class="desc"></p><div class="szrow"><div class="lab"><span>Size</span><b data-v="w"></b></div>${RNG('w',6,60)}</div><div class="srow"><span>Scribble to erase<br><small>Scrub back and forth over strokes</small></span><button class="tgl" data-scribble aria-pressed="false" aria-label="Scribble to erase"><i></i></button></div><div class="sensrow"><div class="lab"><span>Sensitivity</span><b data-v="sens"></b></div>${RNG('sens',10,40,1)}</div><button class="danger" data-act="clear">Clear canvas</button>`}
+ $('#pop-erase').innerHTML=`<div class="seg">${SEGS.map(([m,l])=>`<button data-em="${m}">${l}</button>`).join('')}</div><p class="desc"></p><div class="szrow"><div class="lab"><span>Size</span><b data-v="w"></b></div>${RNG('w',6,60)}</div><div class="srow"><span>Scribble to erase<br><small>Scrub back and forth over ink</small></span><button class="tgl" data-scribble aria-pressed="false" aria-label="Scribble to erase"><i></i></button></div><div class="sensrow"><div class="lab"><span>Sensitivity</span><b data-v="sens"></b></div>${RNG('sens',0.5,4,0.5)}<p class="desc">Low is safer while writing. High erases sooner.</p></div><button class="danger" data-act="clear">Clear canvas</button>`}
 function refreshPop(t){const el=$('#pop-'+t),s=S[t];
  el.querySelectorAll('input[type=range]').forEach(r=>{const k=r.dataset.k;
-  const v=k==='a'?Math.round(s.a*100):k==='sens'?Math.round((s.sens||2)*10):s.w;
+  const v=k==='a'?Math.round(s.a*100):k==='sens'?sens():s.w;
   r.value=v;r.style.setProperty('--p',(v-r.min)/(r.max-r.min)*100+'%');
-  const b=el.querySelector(`[data-v=${k}]`);if(b)b.textContent=k==='a'?v+'%':k==='sens'?(v/10).toFixed(1)+'×':v+(t==='erase'?' px':' pt')});
+  const b=el.querySelector(`[data-v=${k}]`);if(b)b.textContent=k==='a'?v+'%':k==='sens'?(+v).toFixed(1):v+(t==='erase'?' px':' pt')});
  if(t==='erase'){el.querySelectorAll('[data-em]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.em===s.mode));el.querySelector('.desc').textContent=DESC[s.mode]||'';
   const tg=el.querySelector('[data-scribble]');if(tg)tg.setAttribute('aria-pressed',S.erase.scribble?'true':'false');
   const sr=el.querySelector('.sensrow');if(sr)sr.hidden=!S.erase.scribble;
@@ -28,7 +29,7 @@ function openPop(t){const el=$('#pop-'+t);refreshPop(t);el.style.setProperty('--
  const r=el.parentElement.getBoundingClientRect(),w=el.offsetWidth,l=r.left+r.width/2-w/2;
  el.style.setProperty('--sx',(l<8?8-l:l+w>innerWidth-8?innerWidth-8-l-w:0)+'px');el.classList.add('open')}
 document.addEventListener('input',e=>{const r=e.target,p=r.closest&&r.closest('.pop');if(!p)return;const t=p.id.slice(4),s=S[t],k=r.dataset.k;
- if(r.type==='range'){const v=+r.value;if(k==='a')s.a=v/100;else if(k==='sens')s.sens=v/10;else s.w=v}else if(k==='c')s.c=r.value;
+ if(r.type==='range'){const v=+r.value;if(k==='a')s.a=v/100;else if(k==='sens')s.sens=v;else s.w=v}else if(k==='c')s.c=r.value;
  refreshPop(t);saveS()});
 /* dock */
 function sync(){
@@ -186,7 +187,7 @@ function exportPng(){
  else{const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();toast('PNG saved')}
  window.__lastPng=url}
 function exportDone(msg){toast(msg||'Saved to Pictures')}
-/* scribble to erase: the pen draws as usual, and a back and forth scrub wipes the strokes it touches on lift */
+/* scribble to erase: the pen draws as usual, and a scrub back and forth over ink removes it on lift */
 function isScribble(p){
  const n=p.length/2;if(n<12)return false;
  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,L=0;
@@ -196,9 +197,10 @@ function isScribble(p){
  if(L/d<2)return false;
  const k=4,gap=6/view.z;let rev=0,prev=0;
  for(let i=k;i<n-k;i++){const dx=p[2*(i+k)]-p[2*(i-k)];if(Math.abs(dx)<gap)continue;const s=dx>0?1:-1;if(prev&&s!==prev)rev++;prev=s}
- return rev>=3}
+ const v=sens(),need=v<=1?4:v<=2?3:2;
+ return rev>=need}
 function scribbleHits(p){
- const R=((S.erase.sens||2)*22)/view.z,out=new Set(),xs=[],ys=[];
+ const R=(sens()*22)/view.z,out=new Set(),xs=[],ys=[];
  for(let i=0;i<p.length;i+=2){xs.push(p[i]);ys.push(p[i+1])}
  const step=Math.max(1,Math.floor(xs.length/140));
  for(const it of items){
@@ -219,7 +221,9 @@ dockCss.textContent=`#dockbtn{position:absolute;left:50%;bottom:16px;transform:t
 .pop .tgl{width:50px;height:30px;border-radius:999px;background:rgba(255,255,255,.18);position:relative;flex:none;transition:background .2s}
 .pop .tgl i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .2s}
 .pop .tgl[aria-pressed=true]{background:var(--accent)}
-.pop .tgl[aria-pressed=true] i{transform:translateX(20px)}`;
+.pop .tgl[aria-pressed=true] i{transform:translateX(20px)}
+.pop .sensrow .desc{margin-top:6px}
+`;
 document.head.appendChild(dockCss);
 dockBtn.id='dockbtn';dockBtn.setAttribute('aria-label','Show tools');
 dockBtn.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>';
