@@ -12,6 +12,14 @@ function fillSection(el){if(!el||el.dataset.done)return;const a=+el.dataset.a,gr
  for(let q=a;q<=Math.min(OMR.count,a+49);q++)h+=`<div class="oq" data-q="${q}"><b>${q}</b>${bubHtml(src[q]||'')}</div>`;
  grid.innerHTML=h;el.dataset.done='1';const sp=el.querySelector('.osech span:last-child');if(sp)sp.textContent=secCounts(a)}
 function fillVisible(){const box=$('#obody').getBoundingClientRect();document.querySelectorAll('#obody .osec').forEach(el=>{const r=el.getBoundingClientRect();if(r.bottom>box.top-700&&r.top<box.bottom+700)fillSection(el)})}
+/* bubbles sized for a finger: the phone gets 2 columns, wide screens up to 5 */
+(function(){const st=document.createElement('style');st.textContent=`#obody .ogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px}
+#obody .oq{padding:10px 4px 8px;gap:7px;border-radius:16px}
+#obody .oq b{font-size:14px}
+#obody .obub{gap:7px}
+#obody .ob{width:32px;height:32px;font-size:14px;border-width:2px;border-color:rgba(255,255,255,.4)}
+#obody .ob[aria-pressed=true]{box-shadow:0 0 0 2px rgba(139,92,246,.3)}
+@media (max-width:560px){#obody .ogrid{grid-template-columns:repeat(2,minmax(0,1fr))}#obody .oq{padding:12px 4px 10px}#obody .obub{gap:10px}#obody .ob{width:36px;height:36px;font-size:16px}}`;document.head.appendChild(st)})();
 function omrChrome(){const st=OMR.step,$c=$('#ocount');
  $('#otitle').textContent=st===3?'Answer key':st===4?'Result':'Answer sheet';
  $('#osub').textContent=st===1?'Step 1 of 4 · Question count':st===2?'Step 2 of 4 · Fill your answers':st===3?'Step 3 of 4 · Fill the answer key':'Step 4 of 4 · Your score';
@@ -31,8 +39,8 @@ function stepBody(){const c=OMR.count;
  return `<div class="stats"><div class="stat"><b>${r.c}</b><span>Total</span></div><div class="stat"><b>${r.att}</b><span>Attempted</span></div><div class="stat"><b>${r.cor}</b><span>Correct</span></div><div class="stat"><b>${r.wr}</b><span>Wrong</span></div><div class="stat"><b>${r.blank}</b><span>Blank</span></div><div class="stat"><b>${Math.round(r.acc*10)/10}%</b><span>Accuracy</span></div></div><div class="rbar"><i style="width:${r.att?Math.max(2,r.cor/r.att*100):0}%"></i></div><div class="rgrid">${r.rows.map(o=>`<button class="rc ${o.cls}" data-q="${o.q}"><b>${o.q}</b><span>${o.lab}</span></button>`).join('')}</div>`}
 function stepFoot(){const s=OMR.step;
  if(s===1)return `<button class="pri" data-oact="start">Start bubbling</button>`;
- if(s===2)return `<button class="pri" data-oact="done">Done - start checking</button>`;
- if(s===3)return `<button class="sec" data-oact="backfill">Back</button><button class="pri" data-oact="check">Check answers</button>`;
+ if(s===2)return `<button class="sec" data-oact="clear">Clear</button><button class="pri" data-oact="done">Done - start checking</button>`;
+ if(s===3)return `<button class="sec" data-oact="clear">Clear</button><button class="sec" data-oact="backfill">Back</button><button class="pri" data-oact="check">Check answers</button>`;
  return `<button class="sec" data-oact="back">Back to filling</button><button class="sec" data-oact="reset" style="color:#ff453a">Reset</button>`}
 function renderOmr(){$('#obody').innerHTML=stepBody();const ft=$('#ofoot');ft.innerHTML=stepFoot();ft.hidden=false;omrChrome();
  if(OMR.step===2||OMR.step===3){fillVisible();const ex=$('#obody');ex.scrollTop=OMR.scroll||0;setTimeout(fillVisible,80)}
@@ -48,6 +56,10 @@ $('#omr').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
   if(a==='done'){OMR.step=3;OMR.scroll=0;saveO();renderOmr()}
   if(a==='check'){OMR.step=4;OMR.scroll=0;saveO();renderOmr()}
   if(a==='back'||a==='backfill'){OMR.step=2;OMR.scroll=0;saveO();renderOmr()}
+  if(a==='clear'){const isKey=OMR.step===3,src=isKey?OMR.key:OMR.marks,bak={...src};
+   if(!Object.keys(src).length){toast(isKey?'Nothing to clear yet':'No answers marked yet');return}
+   for(const k in src)delete src[k];saveO();renderOmr();
+   toast(isKey?'Answer key cleared':'Answers cleared','Undo',()=>{Object.assign(isKey?OMR.key:OMR.marks,bak);saveO();renderOmr()})}
   if(a==='reset'){OMR.marks={};OMR.key={};OMR.step=2;OMR.scroll=0;saveO();renderOmr();toast('Sheet cleared')}
   return}
  if(d.n){OMR.count=+d.n;OMR.marks={};OMR.key={};document.querySelectorAll('#opresets button').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.n===OMR.count));const pr=$('#opreview');if(pr)pr.textContent=OMR.count;const inp=$('#oexact');if(inp)inp.value=OMR.count;saveO();return}
