@@ -80,3 +80,6 @@ window.AndroidBack=()=>{
  if(sel.size){setSel(new Set());return true}
  if(!$('#calc').hidden||!$('#conv').hidden){$('#calc').hidden=true;$('#conv').hidden=true;sync();return true}
  return false};
+
+/* load the AI page */
+(function(){var s=document.createElement("script");s.src="ai.js";document.body.appendChild(s)})();
