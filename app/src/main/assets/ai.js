@@ -1,4 +1,4 @@
-/* AI chat and math solver. One place for the Groq settings. */
+/* AI chat and math solver card. One place for the Groq settings. */
 (function () {
   'use strict';
 
@@ -13,7 +13,8 @@
     chat: 'You are a friendly helper inside a handwriting app for a tablet. Answer in short, plain English. Keep it clear. Do not write long essays unless the user asks.',
     solver: 'You are a math solver. The user types a math question, short or long. Reply in this shape only: the first line starts with "Answer: " and holds the final answer by itself. Then one blank line. Then the steps, each on its own line, numbered 1., 2., 3., in plain text. Be short. No markdown, no code blocks, no emoji, no LaTeX and no dollar signs. Write math in plain text, for example 7 * 6 = 42.'
   };
-  const GREET = { chat: 'Hi Vishesh, what can I help with?', solver: 'Type a math question' };
+  const GREET = { chat: 'Hi Vishesh, how can I help?', solver: 'Type a math problem, or paste one.' };
+  const PLACE = { chat: 'Ask anything…', solver: 'Ask a math problem…' };
   const MAXCTX = 10;
   const MAX_TOKENS = 4096;
   const MAX_TOKENS_RETRY = 8192;
@@ -24,31 +25,43 @@
     busy: { chat: false, solver: false },
     seq: 0,
     cbs: {},
-    open: false
+    open: false,
+    justClosed: 0
   };
 
   const css = document.createElement('style');
-  css.textContent = `#ai{position:fixed;left:0;right:0;top:0;height:100%;z-index:72;background:#000;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);color:var(--ink)}
-#ai[hidden]{display:none}
-.aihead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;margin:10px 12px 0;border-radius:22px;flex:none;background:var(--panel);border:.5px solid var(--line);box-shadow:0 6px 20px rgba(0,0,0,.45);-webkit-backdrop-filter:blur(26px) saturate(1.7);backdrop-filter:blur(26px) saturate(1.7)}
-.aisw{display:flex;align-items:center;gap:9px;height:40px;padding:0 15px;border-radius:999px;background:rgba(139,92,246,.24);color:#fff;font-weight:600;font-size:15px;transition:filter .15s}
-.aisw:active{filter:brightness(1.35)}
-.aisw svg{opacity:.75;flex:none}
-.aiclose{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.12);color:var(--ink);flex:none;transition:filter .15s}
-.aiclose:active{filter:brightness(1.4)}
-.aibody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:16px 14px 10px;display:flex;flex-direction:column;gap:10px}
-.aim{max-width:84%;padding:11px 14px;border-radius:20px;font-size:15.5px;line-height:1.4;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
-.aim.ai{align-self:flex-start;background:rgba(40,40,43,.92);border:.5px solid var(--line);border-bottom-left-radius:8px}
-.aim.me{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:8px}
-.aim .ans{color:var(--accent);font-weight:700;margin:2px 0 6px}
-.aibody .thinking{color:var(--mute)}
-.airetry{display:block;margin:8px 0 0;padding:2px 0;color:var(--accent);font-weight:600;font-size:14.5px}
-.airetry:active{filter:brightness(1.35)}
-.aibar{flex:none;display:flex;align-items:flex-end;gap:8px;margin:8px 12px calc(8px + env(safe-area-inset-bottom,0px));padding:6px 6px 6px 16px;border-radius:26px;box-sizing:border-box;background:rgba(40,40,43,.94);border:.5px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.5);-webkit-backdrop-filter:blur(26px) saturate(1.7);backdrop-filter:blur(26px) saturate(1.7)}
-#aiinput{flex:1;min-width:0;max-height:120px;background:none;border:0;outline:0;resize:none;font:inherit;font-size:15.5px;line-height:1.35;padding:10px 0;color:var(--ink);-webkit-user-select:text;user-select:text}
-#aisend{width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--accent);color:#fff;transition:filter .15s,opacity .15s}
-#aisend:active{filter:brightness(1.25)}
-#aisend:disabled{opacity:.45}`;
+  css.textContent = `#aichat{position:fixed;left:50%;transform:translateX(-50%);width:min(340px,calc(100% - 24px));z-index:47;display:flex;flex-direction:column;overflow:hidden;border-radius:26px;background:rgba(30,30,33,.93);border:.5px solid var(--line);box-shadow:0 18px 50px rgba(0,0,0,.6);-webkit-backdrop-filter:blur(26px) saturate(1.6);backdrop-filter:blur(26px) saturate(1.6);color:var(--ink)}
+#aichat[hidden]{display:none}
+.aihead{display:flex;align-items:center;gap:9px;padding:14px 12px 10px 16px;flex:none}
+.aihead .aiico{display:grid;place-items:center;width:22px;height:22px;color:#dfe3ea;font-size:0}
+.aititle{font-size:15px;font-weight:400;color:#f2f3f6;flex:1;letter-spacing:.01em}
+.aix{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#cfd3da;background:none}
+.aix:active{background:rgba(255,255,255,.08)}
+.aidiv{height:.5px;background:rgba(255,255,255,.11);flex:none}
+.aitabs{display:flex;gap:6px;padding:10px 12px;flex:none}
+.aitab{flex:none;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:600;color:#a9aeb8;background:none;border:.5px solid transparent}
+.aitab[aria-pressed=true]{background:#eceef2;border-color:rgba(255,255,255,.55);color:#16181c}
+.aibody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:4px 12px 10px;display:flex;flex-direction:column;gap:8px}
+.aimsg{max-width:86%;padding:10px 12px;border-radius:16px;font-size:14.5px;line-height:1.4;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.aimsg.assistant{align-self:flex-start;background:rgba(255,255,255,.09);color:#e9eaee;border-bottom-left-radius:6px}
+.aimsg.user{align-self:flex-end;background:rgba(255,255,255,.15);color:#f7f8fa;border:.5px solid rgba(255,255,255,.13);border-bottom-right-radius:6px}
+.aimsg .ans{display:block;margin:1px 0 7px;padding:7px 9px;border-radius:10px;background:rgba(255,255,255,.13);font-weight:700;color:#fff}
+.aimsg .thinking{opacity:.72}
+.airetry{display:block;margin-top:7px;padding:0;color:#c9cfda;font-weight:600;font-size:13px}
+.airetry:active{opacity:.7}
+.aifoot{flex:none;border-top:.5px solid rgba(255,255,255,.11);padding:10px 12px 14px}
+.aibar{display:flex;align-items:center;gap:8px}
+.aireset{width:32px;height:32px;border-radius:50%;flex:none;display:grid;place-items:center;color:#c3c8d1;background:none}
+.aireset:active{background:rgba(255,255,255,.08)}
+#aiinput{flex:1;min-width:0;height:40px;border-radius:999px;background:rgba(255,255,255,.08);border:.5px solid rgba(255,255,255,.11);padding:0 14px;font:inherit;font-size:14.5px;color:#f2f3f6;outline:0;-webkit-user-select:text;user-select:text}
+#aiinput::placeholder{color:#8f949e}
+#aisend{width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;background:#c6cfdc;color:#15171b;margin-bottom:8px;box-shadow:0 6px 16px rgba(0,0,0,.45);transition:filter .15s,opacity .15s}
+#aisend:active{filter:brightness(1.12)}
+#aisend:disabled{opacity:.45}
+.aikeys{display:flex;gap:5px;margin:8px 0 2px}
+.aikey{flex:1;height:30px;border-radius:9px;background:rgba(255,255,255,.06);border:.5px solid rgba(255,255,255,.09);color:#d6dae1;font-size:14px;font-weight:500}
+.aikey:active{background:rgba(255,255,255,.14)}
+.aikeys[hidden]{display:none}`;
   document.head.appendChild(css);
 
   /* the extra dock button sits just before the calculator button */
@@ -62,38 +75,52 @@
   if (calcBtn) calcBtn.parentNode.insertBefore(aiBtn, calcBtn);
   else dock.appendChild(aiBtn);
 
-  aiBtn.addEventListener('click', function (e) {
-    e.stopPropagation();
-    if (window.hap) hap();
-    open();
-  });
-
-  const page = document.createElement('section');
-  page.id = 'ai';
-  page.hidden = true;
-  page.setAttribute('aria-label', 'AI chat');
-  page.innerHTML =
-    '<header class="aihead">' +
-      '<button class="aisw" id="aisw" aria-label="Switch mode" title="Switch mode"><span id="aiswname">AI Chat</span>' +
-        '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9l5-5 5 5"/><path d="M7 15l5 5 5-5"/></svg>' +
+  const card = document.createElement('section');
+  card.id = 'aichat';
+  card.hidden = true;
+  card.setAttribute('aria-label', 'AI');
+  card.innerHTML =
+    '<div class="aihead">' +
+      '<span class="aiico"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.8 3.6l1.5 4.3 4.3 1.5-4.3 1.5-1.5 4.3-1.5-4.3L5 9.4l4.3-1.5z"/><path d="M17.2 14.9l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8z"/></svg></span>' +
+      '<span class="aititle">AI</span>' +
+      '<button class="aix" data-aiact="close" aria-label="Close">' +
+        '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>' +
       '</button>' +
-      '<button class="aiclose" data-aiact="close" aria-label="Close">' +
-        '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>' +
-      '</button>' +
-    '</header>' +
+    '</div>' +
+    '<div class="aidiv"></div>' +
+    '<div class="aitabs">' +
+      '<button class="aitab" data-mode="chat" aria-pressed="true">Chat</button>' +
+      '<button class="aitab" data-mode="solver" aria-pressed="false">Math Solver</button>' +
+    '</div>' +
     '<div class="aibody" id="aibody"></div>' +
-    '<div class="aibar">' +
-      '<textarea id="aiinput" rows="1" placeholder="Message" aria-label="Message"></textarea>' +
-      '<button id="aisend" aria-label="Send">' +
-        '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M6 11l6-6 6 6"/></svg>' +
-      '</button>' +
+    '<div class="aifoot">' +
+      '<div class="aibar">' +
+        '<button class="aireset" aria-label="Clear conversation">' +
+          '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12a7.5 7.5 0 1 0 2.3-5.4"/><path d="M4.2 4.6v4.2h4.2"/></svg>' +
+        '</button>' +
+        '<input id="aiinput" type="text" inputmode="text" enterkeyhint="send" placeholder="Ask anything…" aria-label="Message">' +
+        '<button id="aisend" aria-label="Send">' +
+          '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 3.5L10.5 13.5"/><path d="M20.5 3.5l-6.4 17-3.6-7-7-3.6z"/></svg>' +
+        '</button>' +
+      '</div>' +
+      '<div class="aikeys" id="aikeys" hidden>' +
+        '<button class="aikey" data-k="+">+</button>' +
+        '<button class="aikey" data-k="−">−</button>' +
+        '<button class="aikey" data-k="×">×</button>' +
+        '<button class="aikey" data-k="÷">÷</button>' +
+        '<button class="aikey" data-k="=">=</button>' +
+        '<button class="aikey" data-k="^">^</button>' +
+        '<button class="aikey" data-k="√">√</button>' +
+        '<button class="aikey" data-k="π">π</button>' +
+      '</div>' +
     '</div>';
-  $('#stage').appendChild(page);
+  $('#stage').appendChild(card);
 
-  const body = page.querySelector('#aibody');
-  const input = page.querySelector('#aiinput');
-  const sendBtn = page.querySelector('#aisend');
-  const swName = page.querySelector('#aiswname');
+  const body = card.querySelector('#aibody');
+  const input = card.querySelector('#aiinput');
+  const sendBtn = card.querySelector('#aisend');
+  const keysRow = card.querySelector('#aikeys');
+  const tabs = card.querySelectorAll('.aitab');
 
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -109,13 +136,13 @@
       .replace(/\\[()\[\]]/g, '');
   }
 
-  /* the answer line gets the purple highlight */
+  /* the answer line is white and bold on a lighter line */
   function fmt(text, mode) {
     const lines = esc(mode === 'solver' ? plainMath(text) : text).split('\n');
     if (mode === 'solver') {
       return lines.map(function (line) {
         const m = line.match(/^\s*(?:<b>)?\s*answer\s*(?:<\/b>)?\s*:\s*(.*)$/i);
-        if (m) return '<div class="ans">Answer: ' + m[1].replace(/<b>|<\/b>/g, '') + '</div>';
+        if (m) return '<span class="ans">Answer: ' + m[1].replace(/<b>|<\/b>/g, '') + '</span>';
         return '<div>' + (line.replace(/<b>|<\/b>/g, '') || '&nbsp;') + '</div>';
       }).join('');
     }
@@ -127,11 +154,11 @@
   function render() {
     const list = A.msgs[A.mode];
     let h = '';
-    if (!list.length) h = '<div class="aim ai">' + esc(GREET[A.mode]) + '</div>';
+    if (!list.length) h = '<div class="aimsg assistant">' + esc(GREET[A.mode]) + '</div>';
     list.forEach(function (m, i) {
-      const cls = m.role === 'user' ? 'me' : 'ai';
-      let bubble = '<div class="aim ' + cls + (m.thinking ? ' thinking' : '') + '">' +
-        (m.thinking ? 'Thinking…' : fmt(m.content, A.mode));
+      const cls = m.role === 'user' ? 'user' : 'assistant';
+      let bubble = '<div class="aimsg ' + cls + '">' +
+        (m.thinking ? '<span class="thinking">Thinking…</span>' : fmt(m.content, A.mode));
       if (m.retry) bubble += '<button class="airetry" data-ai-retry="' + i + '">Retry</button>';
       bubble += '</div>';
       h += bubble;
@@ -140,20 +167,16 @@
     body.scrollTop = body.scrollHeight;
   }
 
-  function grow() {
-    input.style.height = 'auto';
-    input.style.height = Math.min(input.scrollHeight, 120) + 'px';
-  }
-
-  /* keep the input bar above the phone keyboard */
+  /* keep the card above the phone keyboard */
   function fit() {
     if (!A.open) return;
     const vv = window.visualViewport;
-    const h = vv ? Math.round(vv.height) : window.innerHeight;
+    const vh = vv ? Math.round(vv.height) : window.innerHeight;
     const top = vv ? Math.round(vv.offsetTop) : 0;
-    page.style.top = top + 'px';
-    page.style.height = h + 'px';
-    body.scrollTop = body.scrollHeight;
+    const share = window.innerWidth >= 700 ? 0.72 : 0.62;
+    const h = Math.max(240, Math.min(Math.round(vh * share), vh - 20));
+    card.style.height = h + 'px';
+    card.style.top = Math.round(top + (vh - h) / 2) + 'px';
   }
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', fit);
@@ -163,28 +186,44 @@
 
   function setMode(mode) {
     A.mode = mode;
-    swName.textContent = mode === 'solver' ? 'Math Solver' : 'AI Chat';
-    input.placeholder = mode === 'solver' ? 'Math question' : 'Message';
+    tabs.forEach(function (t) { t.setAttribute('aria-pressed', t.dataset.mode === mode ? 'true' : 'false'); });
+    input.placeholder = PLACE[mode];
+    keysRow.hidden = mode !== 'solver';
     render();
-    grow();
   }
 
   function open() {
     A.open = true;
-    page.hidden = false;
-    closePops();
+    card.hidden = false;
+    if (window.closePops) closePops();
     setMode(A.mode);
     fit();
+    render();
     setTimeout(function () { fit(); try { input.focus(); } catch (e) {} }, 180);
     setTimeout(fit, 420);
   }
 
   function close() {
     A.open = false;
-    page.hidden = true;
+    A.justClosed = Date.now();
+    card.hidden = true;
     try { input.blur(); } catch (e) {}
-    setTimeout(fit, 0);
   }
+
+  aiBtn.addEventListener('click', function (e) {
+    e.stopPropagation();
+    if (Date.now() - A.justClosed < 400) return;
+    if (window.hap) hap();
+    open();
+  });
+
+  /* a tap outside the card closes it, and does not draw on the canvas */
+  document.addEventListener('pointerdown', function (e) {
+    if (!A.open || card.contains(e.target)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    close();
+  }, true);
 
   /* one call through the native bridge, which holds the key */
   function ask(payload) {
@@ -290,7 +329,6 @@
     const list = A.msgs[mode];
     list.push({ role: 'user', content: text });
     input.value = '';
-    grow();
     A.busy[mode] = true;
     sendBtn.disabled = true;
     render();
@@ -298,6 +336,7 @@
     const think = { role: 'assistant', thinking: true, content: '' };
     list.push(think);
     render();
+    body.scrollTop = body.scrollHeight;
 
     if (navigator.onLine === false) {
       think.thinking = false;
@@ -327,30 +366,37 @@
     runRequest(mode, list, think);
   }
 
-  page.addEventListener('click', function (e) {
+  card.addEventListener('click', function (e) {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.dataset.aiact === 'close') { close(); return; }
-    if (b.id === 'aisw') { setMode(A.mode === 'chat' ? 'solver' : 'chat'); return; }
+    if (b.dataset.mode) { setMode(b.dataset.mode); return; }
     if (b.id === 'aisend') { send(); return; }
+    if (b.classList.contains('aireset')) {
+      A.msgs[A.mode].length = 0;
+      sendBtn.disabled = A.busy[A.mode];
+      render();
+      return;
+    }
+    if (b.classList.contains('aikey')) {
+      input.value += b.dataset.k;
+      input.focus();
+      return;
+    }
     if (b.dataset.aiRetry != null) { retryAt(+b.dataset.aiRetry); return; }
   });
 
-  input.addEventListener('input', grow);
   input.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter') {
       e.preventDefault();
       send();
     }
   });
 
-  /* the hardware back button closes the page first */
+  /* the hardware back button closes the card first */
   const backPlain = window.AndroidBack;
   window.AndroidBack = function () {
     if (A.open) { close(); return true; }
     return backPlain ? backPlain() : false;
   };
-
-  /* set the mode name now, so the switch is never blank */
-  setMode(A.mode);
 })();
