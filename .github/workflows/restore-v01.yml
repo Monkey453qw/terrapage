@@ -1,0 +1,29 @@
+name: Restore v0.1 APK
+
+# One-off: put the original v0.1 APK back from the build artifact of run 49361315347.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/restore-v01.yml'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Put the original v0.1 APK back
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh run download 49361315347 --repo "$GITHUB_REPOSITORY" -n terrapage-apk -D out
+          ls -l out
+          sha256sum out/app-debug.apk
+          cp out/app-debug.apk terrapage-arm64-v8a.apk
+          gh release upload v0.1 terrapage-arm64-v8a.apk --clobber
