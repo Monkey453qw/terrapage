@@ -1,6 +1,6 @@
 name: Cleanup
 
-# Housekeeping: remove every release and every build tag except v0.1.
+# Housekeeping: remove every release and tag except v0.1, and clear old runs.
 
 on:
   workflow_dispatch:
@@ -47,3 +47,19 @@ jobs:
           done
 
           echo "--- done ---"
+
+      - name: Clear old workflow runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -u
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=100" --paginate -q '.workflow_runs[].id' |
+          while read -r id; do
+            [ "$id" = "$RUN_ID" ] && continue
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/runs/$id" >/dev/null 2>&1 && echo "deleted run $id" || echo "skip run $id"
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --paginate -q '.artifacts[].id' |
+          while read -r id; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" >/dev/null 2>&1 || true
+          done
