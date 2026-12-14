@@ -23,6 +23,8 @@ import android.webkit.WebViewClient
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : Activity() {
 
@@ -127,6 +129,42 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun exitApp() {
             ui.post { finish() }
+        }
+
+        /* The page runs from file://, so a plain fetch can be blocked. This bridge posts
+           the request on a background thread and hands the answer back to the page. */
+        @JavascriptInterface
+        fun aiChat(payload: String, key: String, id: String) {
+            Thread {
+                var status = 0
+                var body = ""
+                try {
+                    val conn = URL("https://api.groq.com/openai/v1/chat/completions")
+                        .openConnection() as HttpURLConnection
+                    conn.requestMethod = "POST"
+                    conn.connectTimeout = 15000
+                    conn.readTimeout = 90000
+                    conn.doOutput = true
+                    conn.setRequestProperty("Content-Type", "application/json")
+                    conn.setRequestProperty("Authorization", "Bearer " + key)
+                    conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+                    status = conn.responseCode
+                    val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+                    body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+                    conn.disconnect()
+                } catch (e: Throwable) {
+                    status = 0
+                    body = ""
+                }
+                val s = status
+                val b = body
+                ui.post {
+                    web.evaluateJavascript(
+                        "window.__aiCb&&window.__aiCb(${JSONObject.quote(id)},$s,${JSONObject.quote(b)})",
+                        null
+                    )
+                }
+            }.start()
         }
     }
 
