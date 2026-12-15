@@ -64,6 +64,13 @@ input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radiu
 .card header button{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.14);display:grid;place-items:center}
 .card header svg{width:15px;height:15px}
 .card.min .body{display:none}
+#calc{left:auto;right:12px;width:min(340px,calc(100% - 24px));display:none}
+#calc:not([hidden]){display:flex;flex-direction:column}
+#calc .body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.caltabs{display:flex;justify-content:center;gap:9px;padding:8px 12px 10px;flex:none}
+.caltab{flex:none;padding:8px 18px;border-radius:999px;font-size:13px;font-weight:600;color:#a9aeb8;background:none;border:.5px solid transparent}
+.caltab[aria-pressed=true]{background:#eceef2;border-color:rgba(255,255,255,.55);color:#16181c}
+.pane[hidden]{display:none}
 .body{padding:2px 14px 14px}
 .disp{padding:2px 4px 6px}
 #ex{color:var(--mute);min-height:20px;overflow-x:auto;white-space:nowrap;text-align:right}
@@ -151,15 +158,18 @@ button:focus-visible{outline:2px solid #8B5CF6;outline-offset:2px}
 <div id="zoom" class="glass"><button data-act="zo" aria-label="Zoom out">−</button><button data-act="z1" id="zp">100%</button><button data-act="zi" aria-label="Zoom in">+</button><button data-act="zlock" data-ic="lock" aria-label="Lock zoom" aria-pressed="false"></button></div>
 
 <section class="card" id="calc" hidden><header><span>Calculator</span><span><button data-card="min" data-ic="minus" aria-label="Collapse"></button><button data-card="x" data-ic="x" aria-label="Close"></button></span></header>
-<div class="body">
+<div class="caltabs" role="tablist">
+<button class="caltab" data-ctab="calc" aria-pressed="true">Calculator</button>
+<button class="caltab" data-ctab="conv" aria-pressed="false">Converter</button>
+</div>
+<div class="body" id="calcbody">
+<div class="pane" id="calcPane">
 <div class="disp"><div id="ex"></div><div id="out">0</div></div>
 <div class="tape" id="tape"></div>
 <div class="keys" id="keys"></div>
 <button class="send" data-act="sendcalc">Add result to canvas</button>
-</div></section>
-
-<section class="card" id="conv" hidden><header><span>Units</span><span><button data-card="min" data-ic="minus" aria-label="Collapse"></button><button data-card="x" data-ic="x" aria-label="Close"></button></span></header>
-<div class="body">
+</div>
+<div class="pane" id="convPane" hidden>
 <div class="chips" id="cats"></div>
 <div class="pair">
 <div class="cbox"><input class="val" id="cval" inputmode="decimal" value="1" aria-label="Value"><button class="ubtn" id="from" aria-label="From unit">m</button></div>
@@ -167,6 +177,7 @@ button:focus-visible{outline:2px solid #8B5CF6;outline-offset:2px}
 <button id="swap" data-ic="swapv" aria-label="Swap units"></button>
 </div>
 <button class="send" data-act="sendconv">Add result to canvas</button>
+</div>
 </div></section>
 
 <nav id="dock" class="glass">
@@ -179,7 +190,7 @@ button:focus-visible{outline:2px solid #8B5CF6;outline-offset:2px}
 <button class="ib" data-act="redo" data-ic="redo" aria-label="Redo"></button>
 <span class="sep"></span>
 <button class="ib" data-act="calc" data-ic="calc" aria-label="Calculator" aria-pressed="false"></button>
-<button class="ib" data-act="conv" data-ic="units" aria-label="Units" aria-pressed="false"></button>
+<button class="ib" data-act="conv" data-ic="units" aria-label="Converter" aria-pressed="false"></button>
 <span class="sep"></span>
 <button class="ib" data-act="omr" data-ic="omr" aria-label="Answer sheet"></button>
 <button class="ib" data-act="export" data-ic="export" aria-label="Export as PNG"></button>
@@ -206,7 +217,7 @@ try{const v=JSON.parse(localStorage.getItem('deskView')||'null');if(v){view={x:+
 let svT;function saveView(){clearTimeout(svT);svT=setTimeout(()=>{try{localStorage.setItem('deskView',JSON.stringify({x:view.x,y:view.y,z:view.z,lock:zoomLock}))}catch(e){}},300)}
 const HIST_MAX=10;function trimHist(){if(hist.length>HIST_MAX)hist.splice(0,hist.length-HIST_MAX)}
 const FONT='26px system-ui,sans-serif',col=c=>c==='ink'?COLORS[0]:c;
-const IC={pen:'<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 013 3L8 19l-4 1z"/><path d="M14.5 6.5l3 3"/>',
+const IC={pen:'<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 01 3 3L8 19l-4 1z"/><path d="M14.5 6.5l3 3"/>',
 mark:'<path d="M14.5 4.5l5 5L10 19H5v-5z"/><path d="M12 7l5 5"/><path d="M4 21.5h8"/>',
 erase:'<path d="M8 20h11"/><path d="M5.2 14.3l8.5-8.5a2 2 0 012.8 0l3 3a2 2 0 010 2.8L12.3 20H8.5l-3.3-3.3a2 2 0 010-2.5z"/><path d="M9 9.2l6.5 6.5"/>',
 lasso:'<ellipse cx="12" cy="10" rx="8" ry="5.5" stroke-dasharray="3 2.6"/><path d="M8.5 14.8c-.5 2-1.5 3-3 4.2"/>',
