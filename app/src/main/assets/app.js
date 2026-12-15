@@ -363,15 +363,25 @@ document.addEventListener('click',e=>{
 let dockUp=true;
 function dockShow(v){dockUp=v;dock.classList.toggle('away',!v);dockBtn.classList.toggle('show',!v)}
 dockBtn.addEventListener('click',e=>{e.stopPropagation();hap();dockShow(true)});
+let dockIdle=0;
+function dockIdleCancel(){if(dockIdle){clearTimeout(dockIdle);dockIdle=0}}
+cv.addEventListener('pointerdown',dockIdleCancel);
 const upPlain=up;
 up=function(e){
  if(S.erase.scribble&&tool==='pen'&&cur&&isScribble(cur.p)){
   const gone=scribbleHits(cur.p);
   cur=null;pts.delete(e.pointerId);if(pts.size<2)pinch=null;pan=null;drag=null;lassoPts=null;erasing=null;
-  if(!pts.size)dockShow(false);
+  if(!pts.size){dockIdleCancel();dockShow(false)}
   if(gone.size){commit(items.filter(it=>!gone.has(it)));hap();toast(gone.size===1?'Stroke scribbled away':gone.size+' strokes scribbled away','Undo',undo)}
   draw();return}
- upPlain(e);if(!dockUp)dockShow(false)};
+ upPlain(e);
+ dockIdleCancel();
+ if(!dockUp){dockShow(false);return}
+ if(!pts.size&&!pinch){
+  dock.classList.add('away');
+  dockIdle=setTimeout(()=>{dockIdle=0;if(pts.size||!dockUp)return;dock.classList.remove('away');dockBtn.classList.remove('show')},1500);
+ }
+};
 cv.onpointerup=cv.onpointercancel=up;
 /* init */
 document.querySelectorAll('[data-ic]').forEach(b=>b.innerHTML=svg(b.dataset.ic));
