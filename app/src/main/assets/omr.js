@@ -78,7 +78,7 @@ window.AndroidBack=()=>{
  if(!$('#omr').hidden){closeOmr();return true}
  if(document.querySelector('.pop.open')){closePops();return true}
  if(sel.size){setSel(new Set());return true}
- if(!$('#calc').hidden||!$('#conv').hidden){$('#calc').hidden=true;$('#conv').hidden=true;sync();return true}
+ if(!$('#calc').hidden){$('#calc').hidden=true;sync();return true}
  return false};
 
 /* load the AI page */

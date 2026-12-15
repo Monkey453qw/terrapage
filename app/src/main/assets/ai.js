@@ -30,7 +30,7 @@
   };
 
   const css = document.createElement('style');
-  css.textContent = `#aichat{position:fixed;left:50%;transform:translateX(-50%);width:min(340px,calc(100% - 24px));z-index:47;display:flex;flex-direction:column;overflow:hidden;border-radius:26px;background:rgba(30,30,33,.93);border:.5px solid var(--line);box-shadow:0 18px 50px rgba(0,0,0,.6);-webkit-backdrop-filter:blur(26px) saturate(1.6);backdrop-filter:blur(26px) saturate(1.6);color:var(--ink)}
+  css.textContent = `#aichat{position:fixed;left:12px;width:min(340px,calc(100% - 24px));z-index:47;display:flex;flex-direction:column;overflow:hidden;border-radius:26px;background:rgba(30,30,33,.93);border:.5px solid var(--line);box-shadow:0 18px 50px rgba(0,0,0,.6);-webkit-backdrop-filter:blur(26px) saturate(1.6);backdrop-filter:blur(26px) saturate(1.6);color:var(--ink)}
 #aichat[hidden]{display:none}
 .aihead{display:flex;align-items:center;gap:9px;padding:14px 12px 10px 16px;flex:none}
 .aihead .aiico{display:grid;place-items:center;width:22px;height:22px;color:#dfe3ea;font-size:0}
@@ -38,8 +38,8 @@
 .aix{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#cfd3da;background:none}
 .aix:active{background:rgba(255,255,255,.08)}
 .aidiv{height:.5px;background:rgba(255,255,255,.11);flex:none}
-.aitabs{display:flex;gap:6px;padding:10px 12px;flex:none}
-.aitab{flex:none;padding:7px 14px;border-radius:999px;font-size:13px;font-weight:600;color:#a9aeb8;background:none;border:.5px solid transparent}
+.aitabs{display:flex;justify-content:center;gap:9px;padding:10px 12px;flex:none}
+.aitab{flex:none;padding:8px 18px;border-radius:999px;font-size:13px;font-weight:600;color:#a9aeb8;background:none;border:.5px solid transparent}
 .aitab[aria-pressed=true]{background:#eceef2;border-color:rgba(255,255,255,.55);color:#16181c}
 .aibody{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:4px 12px 10px;display:flex;flex-direction:column;gap:8px}
 .aimsg{max-width:86%;padding:10px 12px;border-radius:16px;font-size:14.5px;line-height:1.4;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
@@ -176,7 +176,7 @@
     const share = window.innerWidth >= 700 ? 0.72 : 0.62;
     const h = Math.max(240, Math.min(Math.round(vh * share), vh - 20));
     card.style.height = h + 'px';
-    card.style.top = Math.round(top + (vh - h) / 2) + 'px';
+    card.style.top = Math.round(top + (vh - h) * 0.42) + 'px';
   }
   if (window.visualViewport) {
     window.visualViewport.addEventListener('resize', fit);
@@ -194,6 +194,7 @@
 
   function open() {
     A.open = true;
+    if (window.closeCalcCard) window.closeCalcCard();
     card.hidden = false;
     if (window.closePops) closePops();
     setMode(A.mode);
@@ -209,6 +210,7 @@
     card.hidden = true;
     try { input.blur(); } catch (e) {}
   }
+  window.closeAI = close;
 
   aiBtn.addEventListener('click', function (e) {
     e.stopPropagation();
@@ -220,6 +222,7 @@
   /* a tap outside the card closes it, and does not draw on the canvas */
   document.addEventListener('pointerdown', function (e) {
     if (!A.open || card.contains(e.target)) return;
+    if (e.target.closest && e.target.closest('#dock')) { close(); return; }
     e.preventDefault();
     e.stopPropagation();
     close();
