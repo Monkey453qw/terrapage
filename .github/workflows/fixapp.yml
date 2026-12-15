@@ -1,0 +1,61 @@
+name: Fix app
+on: workflow_dispatch
+permissions:
+  contents: write
+  actions: write
+jobs:
+  fix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Patch app.js
+        run: |
+          python3 - <<'PY'
+          import re,urllib.request
+          u='https://raw.githubusercontent.com/Monkey453qw/terrapage/a5930a6e67f5f15809d75fd25d6dc9992e4fb0be/app/src/main/assets/app.js'
+          s=urllib.request.urlopen(u).read().decode()
+          s=s.replace("'dock','dockbtn','toast'","'dock','toast'")
+          new='''let dockIdle=0;
+          function dockIdleCancel(){if(dockIdle){clearTimeout(dockIdle);dockIdle=0}}
+          cv.addEventListener('pointerdown',dockIdleCancel);
+          const upPlain=up;
+          up=function(e){
+           if(S.erase.scribble&&tool==='pen'&&cur&&isScribble(cur.p)){
+            const gone=scribbleHits(cur.p);
+            cur=null;pts.delete(e.pointerId);if(pts.size<2)pinch=null;pan=null;drag=null;lassoPts=null;erasing=null;
+            if(!pts.size){dockIdleCancel();dock.classList.add('away')}
+            if(gone.size){commit(items.filter(it=>!gone.has(it)));hap();toast(gone.size===1?'Stroke scribbled away':gone.size+' strokes scribbled away','Undo',undo)}
+            draw();return}
+           upPlain(e);
+           dockIdleCancel();
+           if(!pts.size&&!pinch){
+            dock.classList.add('away');
+            dockIdle=setTimeout(()=>{dockIdle=0;if(pts.size)return;dock.classList.remove('away')},500);
+           }
+          };'''
+          s2=re.sub(r"let dockUp=true;.*?\n\};\n(?=cv\.onpointerup=up;)",lambda m:new+'\n',s,flags=re.S)
+          assert s2!=s,'logic block not replaced'
+          s=s2
+          s=re.sub(r'#dockbtn[^\n]*\n','',s)
+          s=re.sub(r'(?m)^.*dockBtn.*\n','',s)
+          assert 'dockBtn' not in s and 'dockShow' not in s,'leftover reveal code'
+          btn='<button class="tbtn" data-act="clear" aria-label="Clear canvas" title="Clear canvas"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 7h15"/><path d="M9.5 7V4.8h5V7"/><path d="M6.5 7l1 12.2h9l1-12.2"/><path d="M10 11v5"/><path d="M14 11v5"/></svg></button>'
+          old="</svg></button>';"
+          assert s.count(old)==1,'export button anchor'
+          s=s.replace(old,btn+"';")
+          open('app/src/main/assets/app.js','w').write(s)
+          print('patched',len(s))
+          PY
+      - name: Commit and build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.email 'actions@github.com'
+          git config user.name 'fixapp'
+          git add app/src/main/assets/app.js
+          git commit -m 'Clear canvas button at top right beside export; remove toolbar reveal arrow, keep auto hide and show.'
+          git pull --rebase origin main
+          git push origin HEAD:main
+          gh workflow run apk.yml --ref main
