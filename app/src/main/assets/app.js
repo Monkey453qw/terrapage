@@ -379,7 +379,7 @@ up=function(e){
  if(!dockUp){dockShow(false);return}
  if(!pts.size&&!pinch){
   dock.classList.add('away');
-  dockIdle=setTimeout(()=>{dockIdle=0;if(pts.size||!dockUp)return;dock.classList.remove('away');dockBtn.classList.remove('show')},1500);
+  dockIdle=setTimeout(()=>{dockIdle=0;if(pts.size||!dockUp)return;dock.classList.remove('away');dockBtn.classList.remove('show')},500);
  }
 };
 cv.onpointerup=up;
