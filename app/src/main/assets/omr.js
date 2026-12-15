@@ -51,7 +51,10 @@ function jumpTo(q){const a=Math.floor((q-1)/50)*50+1;OMR.step=2;OMR.scroll=0;ren
  requestAnimationFrame(()=>{const sec=body.querySelector(`.osec[data-a="${a}"]`);if(sec){sec.scrollIntoView({block:'start'});setTimeout(()=>{const el=body.querySelector(`.oq[data-q="${q}"]`);if(el){el.scrollIntoView({block:'center'});el.classList.add('hit');setTimeout(()=>el.classList.remove('hit'),1200)}},60)}})}
 $('#omr').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.oact){hap();const a=d.oact;
-  if(a==='close')closeOmr();
+  if(a==='close'){
+   if(OMR.step===2){OMR.step=1;OMR.scroll=0;saveO();renderOmr();return}
+   if(OMR.step===3){OMR.step=2;OMR.scroll=0;saveO();renderOmr();return}
+   closeOmr()}
   if(a==='start'){const v=parseInt($('#oexact').value)||OMR.count;OMR.count=clamp(v,1,500);OMR.step=2;OMR.scroll=0;saveO();renderOmr()}
   if(a==='done'){OMR.step=3;OMR.scroll=0;saveO();renderOmr()}
   if(a==='check'){OMR.step=4;OMR.scroll=0;saveO();renderOmr()}
@@ -75,7 +78,11 @@ $('#obody').addEventListener('scroll',()=>{if(OMR.step===2||OMR.step===3)fillVis
 /* android back bridge */
 window.AndroidBack=()=>{
  if($('#upop').classList.contains('open')){closeUpop();return true}
- if(!$('#omr').hidden){closeOmr();return true}
+ if(!$('#omr').hidden){
+  if(OMR.step===2){OMR.step=1;OMR.scroll=0;saveO();renderOmr();return true}
+  if(OMR.step===3){OMR.step=2;OMR.scroll=0;saveO();renderOmr();return true}
+  if(OMR.step===4){OMR.step=2;OMR.scroll=0;saveO();renderOmr();return true}
+  closeOmr();return true}
  if(document.querySelector('.pop.open')){closePops();return true}
  if(sel.size){setSel(new Set());return true}
  if(!$('#calc').hidden){$('#calc').hidden=true;sync();return true}
