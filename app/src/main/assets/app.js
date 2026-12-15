@@ -242,6 +242,7 @@ dockCss.textContent=`#dockbtn{position:absolute;left:50%;bottom:16px;transform:t
 #topbar .tbtn:active{transform:scale(.92);filter:brightness(1.5)}
 #dock.away{visibility:hidden;pointer-events:none}
 #dock.moved{transform:none!important}
+#dock.lift{filter:brightness(1.22)}
 #zoom button[aria-pressed=true]{background:rgba(255,255,255,.16);color:#fff}
 `;
 document.head.appendChild(dockCss);
@@ -310,24 +311,37 @@ dock.addEventListener('pointerdown',e=>{
   y:e.clientY,
   l:r.left-sr.left,
   t:r.top-sr.top,
-  on:false
+  on:false,
+  armed:false,
+  moved:false,
+  timer:0
  };
  dock.setPointerCapture(e.pointerId);
+ const st=dockSt;
+ st.timer=setTimeout(()=>{
+  if(dockSt!==st||st.moved)return;
+  st.armed=true;
+  hap();
+  dock.classList.add('lift');
+ },380);
 });
+dock.addEventListener('contextmenu',e=>{if(e.target.closest('#dock'))e.preventDefault()});
 dock.addEventListener('pointermove',e=>{
  if(!dockSt||e.pointerId!==dockSt.id)return;
  const dx=e.clientX-dockSt.x;
  const dy=e.clientY-dockSt.y;
- if(!dockSt.on&&Math.hypot(dx,dy)>7){
-  dockSt.on=true;
+ if(!dockSt.armed){
+  if(Math.hypot(dx,dy)>10){dockSt.moved=true;clearTimeout(dockSt.timer)}
+  return;
  }
- if(dockSt.on){
-  e.preventDefault();
-  placeDock(dockSt.l+dx,dockSt.t+dy,false);
- }
+ e.preventDefault();
+ dockSt.on=true;
+ placeDock(dockSt.l+dx,dockSt.t+dy,false);
 },{passive:false});
 function finishDock(e){
  if(!dockSt||e.pointerId!==dockSt.id)return;
+ clearTimeout(dockSt.timer);
+ dock.classList.remove('lift');
  if(dockSt.on){
   const r=dock.getBoundingClientRect();
   const sr=stage.getBoundingClientRect();
