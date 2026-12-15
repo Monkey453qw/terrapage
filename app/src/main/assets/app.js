@@ -35,7 +35,7 @@ document.addEventListener('input',e=>{const r=e.target,p=r.closest&&r.closest('.
 function sync(){
  dock.querySelectorAll('[data-tool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===tool));
  dock.querySelector('[data-act=calc]').setAttribute('aria-pressed',!$('#calc').hidden);
- dock.querySelector('[data-act=conv]').setAttribute('aria-pressed',!$('#calc').hidden&&!$('#convPane').hidden);
+ const cb=dock.querySelector('[data-act=conv]');if(cb)cb.setAttribute('aria-pressed',!$('#calc').hidden&&!$('#convPane').hidden);
  $('[data-act=zlock]').setAttribute('aria-pressed',zoomLock);
  cv.style.cursor=tool==='sel'?'default':'crosshair'}
 function setCalcTab(t){document.querySelectorAll('.caltab').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ctab===t));$('#calcPane').hidden=t!=='calc';$('#convPane').hidden=t!=='conv';const h=$('#calc header span');if(h)h.textContent=t==='conv'?'Converter':'Calculator';sync()}
@@ -242,14 +242,15 @@ dockCss.textContent=`#dockbtn{position:absolute;left:50%;bottom:16px;transform:t
 #topbar .tbtn:active{transform:scale(.92);filter:brightness(1.5)}
 #dock.away{visibility:hidden;pointer-events:none}
 #dock.moved{transform:none!important}
+#zoom button[aria-pressed=true]{background:rgba(255,255,255,.16);color:#fff}
 `;
 document.head.appendChild(dockCss);
 dockBtn.id='dockbtn';dockBtn.setAttribute('aria-label','Show tools');
 dockBtn.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>';
 $('#stage').appendChild(dockBtn);
 /* answer sheet and export live at the top right now, round and out of the toolbar */
-dock.querySelectorAll('[data-act=omr],[data-act=export]').forEach(n=>n.remove());
-const seps=[...dock.querySelectorAll('.sep')];if(seps.length)seps[seps.length-1].remove();
+dock.querySelectorAll('[data-act=omr],[data-act=export],[data-act=conv]').forEach(n=>n.remove());
+const seps=[...dock.querySelectorAll('.sep')];if(seps.length){const last=seps[seps.length-1];if(!last.nextElementSibling)last.remove();else{seps[seps.length-1].remove()}}
 const topbar=document.createElement('div');
 topbar.id='topbar';
 topbar.innerHTML='<button class="tbtn" data-act="omr" aria-label="Answer sheet" title="Answer sheet"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="2.8" width="15" height="18.4" rx="3.6"/><path d="M8.2 9.4h7.6"/><path d="M8.2 13h7.6"/><path d="M8.2 17h4.4"/></svg></button><button class="tbtn" data-act="export" aria-label="Export as PNG" title="Export as PNG"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.2 3.8h6v6"/><path d="M20.2 3.8l-8.6 8.6"/><path d="M18 14.2v4.6a2.2 2.2 0 01-2.2 2.2H5.8a2.2 2.2 0 01-2.2-2.2V7.8A2.2 2.2 0 015.8 5.6h4.6"/></svg></button>';
