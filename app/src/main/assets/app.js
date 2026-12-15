@@ -382,7 +382,19 @@ up=function(e){
   dockIdle=setTimeout(()=>{dockIdle=0;if(pts.size||!dockUp)return;dock.classList.remove('away');dockBtn.classList.remove('show')},1500);
  }
 };
-cv.onpointerup=cv.onpointercancel=up;
+cv.onpointerup=up;
+cv.onpointercancel=e=>{if(cur)cur=null;if(lassoPts)lassoPts=null;if(erasing)erasing=null;draw();up(e)};
+/* ignore touches that start in the phone's bottom gesture area (home, back), so the swipe does not draw */
+const downPlain=cv.onpointerdown,GESTURE_BAND=48;
+cv.onpointerdown=e=>{
+ if(e.pointerType!=='mouse'&&e.clientY>R.top+H-GESTURE_BAND)return;
+ downPlain(e)};
+/* lasso tests: check the whole stroke line, not just its stored points, so sparse fast strokes still get caught */
+inside=function(it,p){
+ if(it.t==='x'){const b=bounds([it]);return pip((b.x0+b.x1)/2,(b.y0+b.y1)/2,p)}
+ const q=densify(it.p,Math.max(3/view.z,1));let n=0,t=0;
+ for(let i=0;i<q.length;i+=2){t++;if(pip(q[i],q[i+1],p))n++}
+ return t>0&&n/t>=.5};
 /* init */
 document.querySelectorAll('[data-ic]').forEach(b=>b.innerHTML=svg(b.dataset.ic));
 const KT={pen:'Pen (P)',mark:'Highlighter (H)',erase:'Eraser (E)',sel:'Select (V)'};
