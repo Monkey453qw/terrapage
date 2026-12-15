@@ -35,9 +35,10 @@ document.addEventListener('input',e=>{const r=e.target,p=r.closest&&r.closest('.
 function sync(){
  dock.querySelectorAll('[data-tool]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tool===tool));
  dock.querySelector('[data-act=calc]').setAttribute('aria-pressed',!$('#calc').hidden);
- dock.querySelector('[data-act=conv]').setAttribute('aria-pressed',!$('#conv').hidden);
+ dock.querySelector('[data-act=conv]').setAttribute('aria-pressed',!$('#calc').hidden&&!$('#convPane').hidden);
  $('[data-act=zlock]').setAttribute('aria-pressed',zoomLock);
  cv.style.cursor=tool==='sel'?'default':'crosshair'}
+function setCalcTab(t){document.querySelectorAll('.caltab').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ctab===t));$('#calcPane').hidden=t!=='calc';$('#convPane').hidden=t!=='conv';const h=$('#calc header span');if(h)h.textContent=t==='conv'?'Converter':'Calculator';sync()}
 function toggle(id){const c=$('#'+id);c.hidden=!c.hidden;front(c);sync()}
 function setTool(t){closePops();tool=t;if(sel.size)setSel(new Set());sync()}
 function undo(){if(hist.length){fut.push(items);items=hist.pop();trimHist();setSel(new Set());save()}}
@@ -60,6 +61,7 @@ addEventListener('keydown',e=>{
 document.addEventListener('click',e=>{
  if(!e.target.closest('#dock'))closePops();
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.ctab){setCalcTab(d.ctab);return}
  if(b.closest('.pop')&&'scribble' in d){S.erase.scribble=!S.erase.scribble;hap();refreshPop('erase');saveS();toast(S.erase.scribble?'Scribble on - scrub to erase':'Scribble off');return}
  if(b.closest('.pop')&&(d.c||d.em)){const t=b.closest('.pop').id.slice(4),s=S[t];if(d.c)s.c=d.c;if(d.em)s.mode=d.em;hap();refreshPop(t);saveS();return}
  if(d.tool){const t=d.tool;hap();
@@ -67,7 +69,7 @@ document.addEventListener('click',e=>{
   sync();return}
  const a=d.act;
  if(a==='undo')undo();if(a==='redo')redo();
- if(a==='calc')toggle('calc');if(a==='conv')toggle('conv');
+ if(a==='calc')toggle('calc');if(a==='conv'){if($('#calc').hidden)toggle('calc');setCalcTab('conv')}
  if(a==='zi')zoomAt(1.25);if(a==='zo')zoomAt(.8);if(a==='z1'){if(!zoomLock)view={...view,x:0,y:0,z:1};draw()}
  if(a==='zlock'){zoomLock=!zoomLock;saveView();sync();toast(zoomLock?'Zoom locked':'Zoom unlocked')}
  if(a==='del')delSel();if(a==='dup')dupSel();
@@ -362,7 +364,7 @@ const KT={pen:'Pen (P)',mark:'Highlighter (H)',erase:'Eraser (E)',sel:'Select (V
 document.querySelectorAll('[aria-label]').forEach(b=>{b.title=KT[b.dataset.tool]||b.getAttribute('aria-label')});
 try{const s=JSON.parse(localStorage.getItem('deskv1')||'[]');if(Array.isArray(s))items=s}catch(e){}
 buildPops();addEventListener('resize',fit);fit();showCalc();fillUnits();sync();
-$('#calc').style.cssText+=`left:${Math.max(12,W-340)}px;top:64px`;$('#conv').style.cssText+=`left:${Math.min(16,W/6)}px;top:70px`;
+$('#calc').style.cssText+=`left:${Math.max(12,W-340)}px;top:64px`;
 /* a quick tap makes a stroke with one point, and canvas does not stroke a zero-length path, so draw it as a dot */
 const drawStroke=drawItem;
 drawItem=function(it){
