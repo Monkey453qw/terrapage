@@ -1,0 +1,33 @@
+name: Fix2
+on: workflow_dispatch
+permissions:
+  contents: write
+  actions: write
+jobs:
+  fix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Patch
+        run: |
+          python3 - <<'PY'
+          p='app/src/main/assets/app.js'
+          s=open(p).read()
+          old='h4.6"/><button class="tbtn" data-act="clear"'
+          new='h4.6"/></svg></button><button class="tbtn" data-act="clear"'
+          assert s.count(old)==1,'anchor not found'
+          s=s.replace(old,new)
+          open(p,'w').write(s)
+          print('fixed')
+          PY
+          git config user.email 'actions@github.com'
+          git config user.name 'fix'
+          git add app/src/main/assets/app.js
+          git commit -m 'Fix clear canvas button markup so it shows beside export.'
+          git pull --rebase origin main
+          git push origin HEAD:main
+          gh workflow run apk.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
