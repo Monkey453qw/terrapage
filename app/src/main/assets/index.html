@@ -320,6 +320,13 @@ function up(e){
 cv.onpointerup=cv.onpointercancel=up;
 function zoomAt(k,x=W/2,y=H/2){if(zoomLock)return;const z=clamp(view.z*k,.15,6),r=z/view.z;view.x=x-(x-view.x)*r;view.y=y-(y-view.y)*r;view.z=z;draw()}
 cv.addEventListener('wheel',e=>{e.preventDefault();const q=P(e);if((e.ctrlKey||e.metaKey)&&!zoomLock)zoomAt(Math.exp(-e.deltaY*.01),...q);else{view.x-=e.deltaX;view.y-=e.deltaY;draw()}},{passive:false});
+/* after pause/reopen: cancel half-finished input, then refit bounds on resume */
+function cancelInput(){
+ if(erasing){items=erasing;erasing=null}
+ cur=null;pinch=null;pan=null;drag=null;lassoPts=null;erasing=null;pts.clear();draw()}
+function resetInput(){cancelInput();fit();saveView();return true}
+window.__tpPause=cancelInput;window.__tpResume=resetInput;
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')cancelInput();else resetInput()});
 </script>
 <script src="omr.js"></script>
 <script src="app.js"></script>
