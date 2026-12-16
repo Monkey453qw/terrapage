@@ -1,0 +1,22 @@
+name: One-off AI picture patch
+
+on: workflow_dispatch
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patch
+        run: python3 tools/patch_ai_pic.py
+      - name: Commit and push
+        run: |
+          set -e
+          git config user.name "terrapage-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add app/src/main/assets/app.js app/src/main/assets/ai.js
+          git commit -m "Ask AI: clearer selection picture, read handwriting first and show it before answering"
+          git push
