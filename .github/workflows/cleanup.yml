@@ -8,18 +8,13 @@ on:
 
 permissions:
   contents: write
-  actions: write
 
 jobs:
   patch:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
-      - name: Apply patch, restore cleanup workflow, start build
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply Lens vision cleanup patch
         run: |
           set -euo pipefail
           python3 tools/patch_lens.py
@@ -29,11 +24,9 @@ jobs:
             echo 'leftover vision code'
             exit 1
           fi
-          git show HEAD^:.github/workflows/cleanup.yml > .github/workflows/cleanup.yml
           rm tools/patch_lens.py
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app/src/main/assets/ai.js app/src/main/assets/app.js .github/workflows/cleanup.yml tools/patch_lens.py
+          git add app/src/main/assets/ai.js app/src/main/assets/app.js tools/patch_lens.py
           git commit -m "Drop Groq vision and keep original stroke widths for Google Lens"
           git push origin main
-          gh workflow run apk.yml --ref main
