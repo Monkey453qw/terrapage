@@ -45,6 +45,32 @@ function undo(){if(hist.length){fut.push(items);items=hist.pop();trimHist();setS
 function redo(){if(fut.length){hist.push(items);items=fut.pop();trimHist();setSel(new Set());save()}}
 function delSel(){if(!sel.size)return;commit(items.filter(it=>!sel.has(it)));setSel(new Set())}
 function dupSel(){if(!sel.size)return;const ns=new Set(),add=[...sel].map(it=>{const m=mv(it,28,28);ns.add(m);return m});commit([...items,...add]);setSel(ns)}
+/* draw only the selected strokes on a black canvas, as a small picture for the AI */
+function selectionImage(){
+ if(!sel.size)return '';
+ const b=bounds([...sel]),pad=28,w=b.x1-b.x0+2*pad,h=b.y1-b.y0+2*pad;
+ if(!(w>0)||!(h>0))return '';
+ const long=Math.max(w,h),scale=Math.min(1024/long,Math.max(1,640/long));
+ const c=document.createElement('canvas');c.width=Math.max(1,Math.ceil(w*scale));c.height=Math.max(1,Math.ceil(h*scale));
+ const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,c.width,c.height);
+ g.setTransform(scale,0,0,scale,-(b.x0-pad)*scale,-(b.y0-pad)*scale);g.lineCap=g.lineJoin='round';
+ for(const it of sel){
+  if(it.t==='x'){g.globalAlpha=1;g.fillStyle=col(it.c);g.font=FONT;g.fillText(it.s,it.x,it.y);continue}
+  const p=it.p;g.globalAlpha=it.a;g.lineWidth=it.w;g.strokeStyle=col(it.c);
+  if(p.length<4){g.beginPath();g.arc(p[0],p[1],Math.max(it.w/2,.6),0,6.2832);g.fillStyle=col(it.c);g.fill();continue}
+  g.beginPath();g.moveTo(p[0],p[1]);
+  for(let i=2;i<p.length-2;i+=2)g.quadraticCurveTo(p[i],p[i+1],(p[i]+p[i+2])/2,(p[i+1]+p[i+3])/2);
+  g.lineTo(p[p.length-2],p[p.length-1]);g.stroke();
+ }
+ return c.toDataURL('image/jpeg',.92);
+}
+function askSelectionAI(){
+ if(!sel.size){toast('Select something first');return}
+ const url=selectionImage();
+ if(!url){toast('Could not read the selection');return}
+ if(window.aiAskSelection)window.aiAskSelection(url);
+ else toast('AI is not ready');
+}
 let tt;function toast(m,al,fn){const t=$('#toast'),b=$('#tact');$('#tmsg').textContent=m;b.hidden=!al;b.textContent=al||'';b.onclick=()=>{fn&&fn();t.classList.remove('show')};t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),3500)}
 function writeText(s){const[x,y]=toW(W*.18,H*.3+(textN++%6)*38);commit([...items,{t:'x',s,x,y,c:COLORS[0]}]);toast('Added to canvas','Undo',undo)}
 const KEYMAP={p:'pen',h:'mark',e:'erase',v:'sel'};
@@ -72,7 +98,7 @@ document.addEventListener('click',e=>{
  if(a==='calc')toggle('calc');if(a==='conv'){if($('#calc').hidden)toggle('calc');setCalcTab('conv')}
  if(a==='zi')zoomAt(1.25);if(a==='zo')zoomAt(.8);if(a==='z1'){if(!zoomLock)view={...view,x:0,y:0,z:1};draw()}
  if(a==='zlock'){zoomLock=!zoomLock;saveView();sync();toast(zoomLock?'Zoom locked':'Zoom unlocked')}
- if(a==='del')delSel();if(a==='dup')dupSel();
+ if(a==='del')delSel();if(a==='dup')dupSel();if(a==='askai')askSelectionAI();
  if(a==='clear'){closePops();if(!items.length)toast('Canvas is already empty');else{commit([]);setSel(new Set());toast('Canvas cleared','Undo',undo)}}
  if(a==='sendcalc'&&lastRes)writeText(lastRes);
  if(a==='sendconv'&&lastConv)writeText(lastConv);

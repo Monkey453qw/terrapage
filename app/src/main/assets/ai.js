@@ -6,7 +6,8 @@
      (BuildConfig.GROQ_KEY) and stays in the native bridge. */
   const GROQ = {
     url: 'https://api.groq.com/openai/v1/chat/completions',
-    model: 'openai/gpt-oss-120b'
+    model: 'openai/gpt-oss-120b',
+    vision: 'qwen/qwen3.8-27b'
   };
 
   const SYS = {
@@ -15,6 +16,7 @@
   };
   const GREET = { chat: 'Hi Vishesh, how can I help?', solver: 'Type a math problem, or paste one.' };
   const PLACE = { chat: 'Ask anything…', solver: 'Ask a math problem…' };
+  const VNOTE = 'A picture is attached. It shows one part of the user canvas, drawn by hand with pen strokes on a black background. Read the drawing carefully and answer the question about it. If the question asks what it is, name it and explain what is drawn. If something is unclear, say what you see. Keep the answer short.';
   const MAXCTX = 10;
   const MAX_TOKENS = 4096;
   const MAX_TOKENS_RETRY = 8192;
@@ -26,6 +28,7 @@
     seq: 0,
     cbs: {},
     open: false,
+    att: null,
     justClosed: 0
   };
 
@@ -61,7 +64,13 @@
 .aikeys{display:flex;gap:5px;margin:8px 0 2px}
 .aikey{flex:1;height:30px;border-radius:9px;background:rgba(255,255,255,.06);border:.5px solid rgba(255,255,255,.09);color:#d6dae1;font-size:14px;font-weight:500}
 .aikey:active{background:rgba(255,255,255,.14)}
-.aikeys[hidden]{display:none}`;
+.aikeys[hidden]{display:none}
+.aiatt{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:5px 8px;border-radius:12px;background:rgba(255,255,255,.07);border:.5px solid rgba(255,255,255,.11);font-size:12.5px;color:#c9ced8}
+.aiatt[hidden]{display:none}
+.aiatt img{width:42px;height:42px;border-radius:8px;object-fit:cover;background:#000;flex:none}
+.aiatt span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aiattx{width:28px;height:28px;border-radius:50%;flex:none;display:grid;place-items:center;color:#cfd3da;font-size:18px;line-height:1}
+.aimsg .aimg{display:block;max-width:100%;max-height:180px;border-radius:10px;margin-bottom:6px;background:#000}`;
   document.head.appendChild(css);
 
   /* the extra dock button sits just before the calculator button */
@@ -94,6 +103,7 @@
     '</div>' +
     '<div class="aibody" id="aibody"></div>' +
     '<div class="aifoot">' +
+      '<div class="aiatt" id="aiatt" hidden><img id="aiattimg" alt="Selected part"><span>Canvas selection attached</span><button class="aiattx" aria-label="Remove attachment">×</button></div>' +
       '<div class="aibar">' +
         '<button class="aireset" aria-label="Clear conversation">' +
           '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12a7.5 7.5 0 1 0 2.3-5.4"/><path d="M4.2 4.6v4.2h4.2"/></svg>' +
@@ -121,6 +131,8 @@
   const sendBtn = card.querySelector('#aisend');
   const keysRow = card.querySelector('#aikeys');
   const tabs = card.querySelectorAll('.aitab');
+  const attRow = card.querySelector('#aiatt');
+  const attImg = card.querySelector('#aiattimg');
 
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -157,7 +169,8 @@
     if (!list.length) h = '<div class="aimsg assistant">' + esc(GREET[A.mode]) + '</div>';
     list.forEach(function (m, i) {
       const cls = m.role === 'user' ? 'user' : 'assistant';
-      let bubble = '<div class="aimsg ' + cls + '">' +
+      const pic = m.image ? '<img class="aimg" src="' + m.image + '" alt="Selected canvas part">' : '';
+      let bubble = '<div class="aimsg ' + cls + '">' + pic +
         (m.thinking ? '<span class="thinking">Thinking…</span>' : fmt(m.content, A.mode));
       if (m.retry) bubble += '<button class="airetry" data-ai-retry="' + i + '">Retry</button>';
       bubble += '</div>';
@@ -187,7 +200,7 @@
   function setMode(mode) {
     A.mode = mode;
     tabs.forEach(function (t) { t.setAttribute('aria-pressed', t.dataset.mode === mode ? 'true' : 'false'); });
-    input.placeholder = PLACE[mode];
+    input.placeholder = A.att ? 'Ask about the selected part…' : PLACE[mode];
     keysRow.hidden = mode !== 'solver';
     render();
   }
@@ -211,6 +224,22 @@
     try { input.blur(); } catch (e) {}
   }
   window.closeAI = close;
+
+  function showAtt() {
+    attRow.hidden = !A.att;
+    if (A.att) attImg.src = A.att;
+    input.placeholder = A.att ? 'Ask about the selected part…' : PLACE[A.mode];
+  }
+
+  /* called from the selection menu: open the chat with that picture attached */
+  window.aiAskSelection = function (dataUrl) {
+    if (!dataUrl) return;
+    A.att = dataUrl;
+    A.mode = 'chat';
+    open();
+    showAtt();
+    setTimeout(function () { try { input.focus(); } catch (e) {} }, 220);
+  };
 
   aiBtn.addEventListener('click', function (e) {
     e.stopPropagation();
@@ -271,16 +300,31 @@
     }
   }
 
+  function statusMsg(status) {
+    if (status === 429) return 'Limit reached. Wait a moment and try again.';
+    if (status === 413) return 'Picture is too large. Select a smaller part.';
+    if (status === 401 || status === 403) return 'Key problem. Try again later.';
+    return 'Something went wrong. Try again.';
+  }
+
   async function runRequest(mode, list, think) {
-    const ctx = list.filter(function (m) {
+    const raw = list.filter(function (m) {
       return !m.thinking && !m.error && !m.greet && m.content;
-    }).slice(-MAXCTX).map(function (m) {
+    }).slice(-MAXCTX);
+    let lastUser = -1;
+    for (let i = raw.length - 1; i >= 0; i--) if (raw[i].role === 'user') { lastUser = i; break; }
+    let pic = false;
+    const ctx = raw.map(function (m, i) {
+      if (i === lastUser && m.image) {
+        pic = true;
+        return { role: 'user', content: [ { type: 'text', text: m.content }, { type: 'image_url', image_url: { url: m.image } } ] };
+      }
       return { role: m.role, content: m.content };
     });
 
     const base = {
-      model: GROQ.model,
-      messages: [{ role: 'system', content: SYS[mode] }].concat(ctx),
+      model: pic ? GROQ.vision : GROQ.model,
+      messages: [{ role: 'system', content: SYS[mode] + (pic ? ' ' + VNOTE : '') }].concat(ctx),
       stream: false,
       max_tokens: MAX_TOKENS
     };
@@ -302,13 +346,13 @@
         else {
           reply = readReply(res);
           if (!reply) {
-            msg = res.status === 200 ? 'No answer. Try again.' : 'Something went wrong. Try again.';
-            canRetry = true;
+            msg = res.status === 200 ? 'No answer. Try again.' : statusMsg(res.status);
+            canRetry = res.status !== 429;
           }
         }
       } else if (!reply) {
-        msg = 'Something went wrong. Try again.';
-        canRetry = true;
+        msg = statusMsg(res.status);
+        canRetry = res.status !== 429;
       }
     }
 
@@ -326,11 +370,16 @@
   }
 
   function send() {
-    const text = input.value.trim();
     const mode = A.mode;
+    const pic = A.att;
+    const text = input.value.trim() || (pic ? 'What is this? Explain it.' : '');
     if (!text || A.busy[mode]) return;
     const list = A.msgs[mode];
-    list.push({ role: 'user', content: text });
+    const um = { role: 'user', content: text };
+    if (pic) um.image = pic;
+    list.push(um);
+    A.att = null;
+    showAtt();
     input.value = '';
     A.busy[mode] = true;
     sendBtn.disabled = true;
@@ -372,11 +421,14 @@
   card.addEventListener('click', function (e) {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.classList.contains('aiattx')) { A.att = null; showAtt(); return; }
     if (b.dataset.aiact === 'close') { close(); return; }
     if (b.dataset.mode) { setMode(b.dataset.mode); return; }
     if (b.id === 'aisend') { send(); return; }
     if (b.classList.contains('aireset')) {
       A.msgs[A.mode].length = 0;
+      A.att = null;
+      showAtt();
       sendBtn.disabled = A.busy[A.mode];
       render();
       return;
