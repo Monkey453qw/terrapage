@@ -107,7 +107,7 @@ document.addEventListener('click',e=>{
  if(d.card){const c=b.closest('.card');if(d.card==='min')c.classList.toggle('min');else c.hidden=true}
  sync()});
 /* cards */
-let zTop=20;function front(c){c.style.zIndex=++zTop}
+let zTop=20;function front(c){c.style.zIndex=Math.min(++zTop,44)}
 document.querySelectorAll('.card header').forEach(h=>{
  h.onpointerdown=e=>{if(e.target.closest('button'))return;const c=h.parentElement;front(c);h.setPointerCapture(e.pointerId);
   const sx=e.clientX-c.offsetLeft,sy=e.clientY-c.offsetTop;
@@ -172,6 +172,8 @@ function openUpop(which){const p=$('#upop'),btn=$('#'+which);uWhich=which;p.inne
  const w=p.offsetWidth,h=p.offsetHeight,r=btn.getBoundingClientRect();
  p.style.left=clamp(r.right-w,8,innerWidth-w-8)+'px';
  p.style.top=clamp(r.top-h-10,10,innerHeight-h-10)+'px';
+ const s=p.querySelector('.uopt[aria-pressed="true"]');
+ if(s)p.scrollTop=Math.max(0,s.offsetTop-p.clientHeight/2+s.offsetHeight/2);
  p.style.setProperty('--ox','85%');p.style.visibility='';}
 document.addEventListener('click',e=>{
  const ub=e.target.closest('.ubtn');if(ub){e.stopPropagation();const open=$('#upop').classList.contains('open')&&uWhich===ub.id;closeUpop();if(!open)openUpop(ub.id);return}
