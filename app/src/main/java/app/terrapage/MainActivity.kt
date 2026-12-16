@@ -44,6 +44,7 @@ class MainActivity : Activity() {
 
     /* Google Lens card: a second WebView over the left card area. */
     private var lensCard: FrameLayout? = null
+    private var lensBody: FrameLayout? = null
     private var lensWeb: WebView? = null
     private var lensLoading: View? = null
     private var lensError: View? = null
@@ -77,7 +78,8 @@ class MainActivity : Activity() {
             displayZoomControls = false
             setSupportZoom(false)
             mediaPlaybackRequiresUserGesture = true
-            cacheMode = WebSettings.LOAD_DEFAULT
+            /* Local asset page: do not keep a web cache for it. */
+            cacheMode = WebSettings.LOAD_NO_CACHE
             textZoom = 100
         }
 
@@ -145,7 +147,7 @@ class MainActivity : Activity() {
         title.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
 
         val close = TextView(this)
-        close.text = "\u2715"
+        close.text = "✕"
         close.textSize = 18f
         close.gravity = Gravity.CENTER
         close.setTextColor(Color.parseColor("#CFD3DA"))
@@ -162,7 +164,65 @@ class MainActivity : Activity() {
 
         val body = FrameLayout(this)
         col.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        lensBody = body
 
+        val loading = LinearLayout(this)
+        loading.orientation = LinearLayout.VERTICAL
+        loading.gravity = Gravity.CENTER
+        loading.addView(ProgressBar(this))
+        val think = TextView(this)
+        think.text = "Thinking…"
+        think.textSize = 14f
+        think.setTextColor(Color.parseColor("#C9CED8"))
+        think.setPadding(0, dp(10), 0, 0)
+        think.gravity = Gravity.CENTER
+        loading.addView(think)
+        body.addView(loading, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        val errBox = LinearLayout(this)
+        errBox.orientation = LinearLayout.VERTICAL
+        errBox.gravity = Gravity.CENTER
+        errBox.setPadding(dp(20), dp(20), dp(20), dp(20))
+        errBox.visibility = View.GONE
+        val errText = TextView(this)
+        errText.textSize = 14f
+        errText.setTextColor(Color.parseColor("#C9CED8"))
+        errText.gravity = Gravity.CENTER
+        errBox.addView(errText)
+
+        val retry = TextView(this)
+        retry.text = "Retry"
+        retry.textSize = 14f
+        retry.gravity = Gravity.CENTER
+        retry.setTextColor(Color.parseColor("#16181C"))
+        retry.setPadding(dp(22), dp(10), dp(22), dp(10))
+        val rb = GradientDrawable()
+        rb.cornerRadius = dp(999).toFloat()
+        rb.setColor(Color.parseColor("#ECEEF2"))
+        retry.background = rb
+        retry.setOnClickListener { startLensUpload() }
+        val rlp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        rlp.topMargin = dp(14)
+        errBox.addView(retry, rlp)
+        body.addView(errBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        card.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val clp = FrameLayout.LayoutParams(cardW, cardH, Gravity.TOP or Gravity.LEFT)
+        clp.leftMargin = dp(12)
+        clp.topMargin = cardTop
+        root.addView(card, clp)
+
+        lensCard = card
+        lensLoading = loading
+        lensError = errBox
+        lensErrorText = errText
+    }
+
+    /* Create the Lens WebView only when the card opens for the first time. */
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun ensureLensWeb(): WebView? {
+        lensWeb?.let { return it }
+        val body = lensBody ?: return null
         val lw = WebView(this)
         lw.setBackgroundColor(Color.parseColor("#1E1E21"))
         lw.setLayerType(View.LAYER_TYPE_HARDWARE, null)
@@ -227,59 +287,9 @@ class MainActivity : Activity() {
                 return false
             }
         }
-        body.addView(lw, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-
-        val loading = LinearLayout(this)
-        loading.orientation = LinearLayout.VERTICAL
-        loading.gravity = Gravity.CENTER
-        loading.addView(ProgressBar(this))
-        val think = TextView(this)
-        think.text = "Thinking\u2026"
-        think.textSize = 14f
-        think.setTextColor(Color.parseColor("#C9CED8"))
-        think.setPadding(0, dp(10), 0, 0)
-        think.gravity = Gravity.CENTER
-        loading.addView(think)
-        body.addView(loading, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-
-        val errBox = LinearLayout(this)
-        errBox.orientation = LinearLayout.VERTICAL
-        errBox.gravity = Gravity.CENTER
-        errBox.setPadding(dp(20), dp(20), dp(20), dp(20))
-        errBox.visibility = View.GONE
-        val errText = TextView(this)
-        errText.textSize = 14f
-        errText.setTextColor(Color.parseColor("#C9CED8"))
-        errText.gravity = Gravity.CENTER
-        errBox.addView(errText)
-
-        val retry = TextView(this)
-        retry.text = "Retry"
-        retry.textSize = 14f
-        retry.gravity = Gravity.CENTER
-        retry.setTextColor(Color.parseColor("#16181C"))
-        retry.setPadding(dp(22), dp(10), dp(22), dp(10))
-        val rb = GradientDrawable()
-        rb.cornerRadius = dp(999).toFloat()
-        rb.setColor(Color.parseColor("#ECEEF2"))
-        retry.background = rb
-        retry.setOnClickListener { startLensUpload() }
-        val rlp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        rlp.topMargin = dp(14)
-        errBox.addView(retry, rlp)
-        body.addView(errBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-
-        card.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val clp = FrameLayout.LayoutParams(cardW, cardH, Gravity.TOP or Gravity.LEFT)
-        clp.leftMargin = dp(12)
-        clp.topMargin = cardTop
-        root.addView(card, clp)
-
-        lensCard = card
+        body.addView(lw, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         lensWeb = lw
-        lensLoading = loading
-        lensError = errBox
-        lensErrorText = errText
+        return lw
     }
 
     private fun showLensPage() {
@@ -303,6 +313,11 @@ class MainActivity : Activity() {
         try {
             lensWeb?.stopLoading()
             lensWeb?.loadUrl("about:blank")
+            /* Drop Google page cache, history and form data. Cookies and app
+               localStorage stay, so saved pages and the Lens upload still work. */
+            lensWeb?.clearHistory()
+            lensWeb?.clearFormData()
+            lensWeb?.clearCache(true)
         } catch (e: Throwable) {
             // Nothing to clean up.
         }
@@ -314,6 +329,7 @@ class MainActivity : Activity() {
             if (dataUrl.isBlank()) return@post
             lensData = dataUrl
             val card = lensCard ?: return@post
+            ensureLensWeb()
             card.visibility = View.VISIBLE
             card.bringToFront()
             startLensUpload()
@@ -324,7 +340,7 @@ class MainActivity : Activity() {
         val dataUrl = lensData
         val token = ++lensToken
         val card = lensCard ?: return
-        val lw = lensWeb ?: return
+        val lw = lensWeb ?: ensureLensWeb() ?: return
         if (card.visibility != View.VISIBLE) return
         lensError?.visibility = View.GONE
         lensLoading?.visibility = View.VISIBLE
@@ -417,9 +433,28 @@ class MainActivity : Activity() {
         if (hasFocus) hideBars()
     }
 
+    private fun callPage(fn: String) {
+        try {
+            web.evaluateJavascript(
+                "(function(){try{return window.$fn?window.$fn():false}catch(e){return false}})()",
+                null
+            )
+        } catch (e: Throwable) {
+            // WebView not ready yet.
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        /* Stop half-done touch input when the app goes to the background. */
+        callPage("__tpPause")
+    }
+
     override fun onResume() {
         super.onResume()
         hideBars()
+        /* Clear stale pointers and refit the canvas bounds after a quick return. */
+        callPage("__tpResume")
     }
 
     @Suppress("DEPRECATION")
