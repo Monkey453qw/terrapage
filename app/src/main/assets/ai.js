@@ -17,7 +17,7 @@
   const GREET = { chat: 'Hi Vishesh, how can I help?', solver: 'Type a math problem, or paste one.' };
   const PLACE = { chat: 'Ask anything…', solver: 'Ask a math problem…' };
   const VNOTE = 'A picture is attached. It shows one part of the user canvas, drawn by hand with pen strokes on a black background. Read the drawing carefully and answer the question about it. If the question asks what it is, name it and explain what is drawn. If something is unclear, say what you see. Keep the answer short.';
-  const READNOTE = 'You only read handwriting. The picture shows one part of a user canvas: hand-drawn strokes on a black background. Write the text, numbers, symbols and labels exactly as written, in reading order. Rough handwriting tip: a 4 can look like u, a 1 like l, a 6 like b, a 2 like z. Output only the text. Do not answer or explain.';
+  const READNOTE = 'You read hand-drawn notes, handwriting and diagrams. The picture shows one part of a user canvas: hand-drawn strokes on a black background. Write the text, numbers, symbols and labels exactly as written, in reading order. Rough handwriting tip: a 4 can look like u, a 1 like l, a 6 like b, a 2 like z. If it is a chemical structure or a diagram, write the main chain and every branch at its exact position using brackets, for example C=C(-C)-C-C or C-C(-C)=C-C, and keep every = and - bond. Write the result on one line. Output only the transcription. Do not answer or explain.';
   const READ_MAX = 300;
   const DEFAULTQ = 'What is this? Explain it.';
   const MAXCTX = 10;
@@ -319,7 +319,7 @@
       messages: [
         { role: 'system', content: READNOTE },
         { role: 'user', content: [
-          { type: 'text', text: 'Write the text in this picture.' },
+          { type: 'text', text: 'Transcribe this picture.' },
           { type: 'image_url', image_url: { url: um.image } }
         ] }
       ],
