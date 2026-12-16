@@ -235,15 +235,17 @@
     input.placeholder = A.att ? 'Ask about the selected part…' : (A.pend && A.pend.mode === A.mode ? 'Check the text, fix if wrong, then send' : PLACE[A.mode]);
   }
 
-  /* called from the selection menu: open the chat with that picture attached */
+  /* called from the selection menu: send the crop straight to Google Lens.
+     The chat card and the text box stay closed. */
   window.aiAskSelection = function (dataUrl) {
     if (!dataUrl) return;
-    A.att = dataUrl;
-    A.pend = null;
-    A.mode = 'chat';
-    open();
-    showAtt();
-    setTimeout(function () { try { input.focus(); } catch (e) {} }, 220);
+    if (A.open) close();
+    if (window.CanvasDesk && typeof window.CanvasDesk.lensSearch === 'function') {
+      try { window.CanvasDesk.lensSearch(dataUrl); }
+      catch (e) { if (window.toast) toast('Could not open Google Lens'); }
+      return;
+    }
+    if (window.toast) toast('Google Lens is not ready');
   };
 
   aiBtn.addEventListener('click', function (e) {
