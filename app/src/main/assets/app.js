@@ -48,16 +48,18 @@ function dupSel(){if(!sel.size)return;const ns=new Set(),add=[...sel].map(it=>{c
 /* draw only the selected strokes on a black canvas, as a small picture for the AI */
 function selectionImage(){
  if(!sel.size)return '';
- const b=bounds([...sel]),pad=28,w=b.x1-b.x0+2*pad,h=b.y1-b.y0+2*pad;
+ const b=bounds([...sel]),pad=32,w=b.x1-b.x0+2*pad,h=b.y1-b.y0+2*pad;
  if(!(w>0)||!(h>0))return '';
- const long=Math.max(w,h),scale=Math.min(1024/long,Math.max(1,640/long));
+ const long=Math.max(w,h),scale=Math.min(1024/long,Math.max(1,768/long));
+ /* strokes get a minimum width in picture pixels, so small marks stay clear */
+ const minW=16/scale,minDot=4/scale;
  const c=document.createElement('canvas');c.width=Math.max(1,Math.ceil(w*scale));c.height=Math.max(1,Math.ceil(h*scale));
  const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,c.width,c.height);
  g.setTransform(scale,0,0,scale,-(b.x0-pad)*scale,-(b.y0-pad)*scale);g.lineCap=g.lineJoin='round';
  for(const it of sel){
   if(it.t==='x'){g.globalAlpha=1;g.fillStyle=col(it.c);g.font=FONT;g.fillText(it.s,it.x,it.y);continue}
-  const p=it.p;g.globalAlpha=it.a;g.lineWidth=it.w;g.strokeStyle=col(it.c);
-  if(p.length<4){g.beginPath();g.arc(p[0],p[1],Math.max(it.w/2,.6),0,6.2832);g.fillStyle=col(it.c);g.fill();continue}
+  const p=it.p;g.globalAlpha=it.a;g.lineWidth=Math.max(it.w,minW);g.strokeStyle=col(it.c);
+  if(p.length<4){g.beginPath();g.arc(p[0],p[1],Math.max(it.w/2,minDot),0,6.2832);g.fillStyle=col(it.c);g.fill();continue}
   g.beginPath();g.moveTo(p[0],p[1]);
   for(let i=2;i<p.length-2;i+=2)g.quadraticCurveTo(p[i],p[i+1],(p[i]+p[i+2])/2,(p[i+1]+p[i+3])/2);
   g.lineTo(p[p.length-2],p[p.length-1]);g.stroke();
