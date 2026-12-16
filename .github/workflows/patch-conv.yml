@@ -1,0 +1,38 @@
+name: Patch converter
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Patch app.js
+        run: |
+          python3 - <<'PY'
+          p='app/src/main/assets/app.js'
+          s=open(p).read()
+          a="let zTop=20;function front(c){c.style.zIndex=++zTop}"
+          b="let zTop=20;function front(c){c.style.zIndex=Math.min(++zTop,44)}"
+          assert a in s
+          s=s.replace(a,b)
+          a2="p.style.top=clamp(r.top-h-10,10,innerHeight-h-10)+'px';\n p.style.setProperty('--ox','85%');p.style.visibility='';}"
+          b2="p.style.top=clamp(r.top-h-10,10,innerHeight-h-10)+'px';\n const s=p.querySelector('.uopt[aria-pressed=\"true\"]');\n if(s)p.scrollTop=Math.max(0,s.offsetTop-p.clientHeight/2+s.offsetHeight/2);\n p.style.setProperty('--ox','85%');p.style.visibility='';}"
+          assert a2 in s
+          s=s.replace(a2,b2)
+          open(p,'w').write(s)
+          PY
+          node --check app/src/main/assets/app.js
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/app.js
+          git commit -m "Keep converter card under unit picker and open picker at current unit"
+          git push origin HEAD:main
