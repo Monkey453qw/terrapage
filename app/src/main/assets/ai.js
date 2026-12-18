@@ -11,7 +11,7 @@
 
   const SYS = {
     chat: 'You are a friendly helper inside a handwriting app for a tablet. Answer in short, plain English. Keep it clear. Do not write long essays unless the user asks.',
-    solver: 'You are a math solver. The user types a math question, short or long. Reply in this shape only: the first line starts with "Answer: " and holds the final answer by itself. Then one blank line. Then the steps, each on its own line, numbered 1., 2., 3., in plain text. Be short. No markdown, no code blocks, no emoji, no LaTeX and no dollar signs. Write math in plain text, for example 7 * 6 = 42.'
+    solver: 'You are a math solver. The user types a math question, short or long. Reply in this shape only: the first line starts with "Answer: " and holds the final answer by itself. Then one blank line. Then the steps, each on its own line, numbered 1., 2., 3. Be short. Use LaTeX for math when it helps, with fractions, roots, exponents, subscripts, Greek letters, vectors, matrices and aligned equations. No markdown headings, no code blocks and no emoji.'
   };
   const GREET = { chat: 'Hi Vishesh, how can I help?', solver: 'Type a math problem, or paste one.' };
   const PLACE = { chat: 'Ask anything…', solver: 'Ask a math problem…' };
@@ -62,6 +62,13 @@
 .aikey{flex:1;height:30px;border-radius:9px;background:rgba(255,255,255,.06);border:.5px solid rgba(255,255,255,.09);color:#d6dae1;font-size:14px;font-weight:500}
 .aikey:active{background:rgba(255,255,255,.14)}
 .aikeys[hidden]{display:none}
+.aimsg .katex{font-size:1.07em}
+.aimsg .katex-display{display:block;overflow-x:auto;overflow-y:hidden;margin:.45em 0;padding:1px 0;-webkit-overflow-scrolling:touch}
+.aimsg .ans .katex{font-size:1em}
+.aimsg .ans{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.aimsg .aicode{margin:.4em 0;padding:8px 9px;border-radius:9px;background:rgba(0,0,0,.32);overflow-x:auto;white-space:pre;-webkit-overflow-scrolling:touch}
+.aimsg .aicode code{font:12.5px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre}
+.aimsg .aiic{padding:1px 4px;border-radius:5px;background:rgba(0,0,0,.32);font:12.5px/1.3 ui-monospace,Menlo,Consolas,monospace}
 `;
   document.head.appendChild(css);
 
@@ -123,33 +130,143 @@
   const keysRow = card.querySelector('#aikeys');
   const tabs = card.querySelectorAll('.aitab');
 
-  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-  /* some models still add LaTeX; turn the common parts into plain text */
-  function plainMath(t) {
-    return String(t)
-      .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/g, '($1)/($2)')
-      .replace(/\\times|\\cdot/g, '×')
-      .replace(/\\div/g, '÷')
-      .replace(/\\sqrt/g, '√')
-      .replace(/\\pi/g, 'π')
-      .replace(/\\left|\\right/g, '')
-      .replace(/\\[()\[\]]/g, '');
+  /* Render LaTeX with the bundled KaTeX files. No network is needed. */
+  const MATH_MARK = /[\uE000\uE001]/g;
+  function katexHtml(tex, display) {
+    if (!window.katex || typeof window.katex.renderToString !== 'function') return null;
+    try {
+      return window.katex.renderToString(tex, {
+        displayMode: !!display,
+        throwOnError: false,
+        strict: 'ignore',
+        trust: false
+      });
+    } catch (e) {
+      return null;
+    }
   }
 
-  /* the answer line is white and bold on a lighter line */
+  /* Pull code and math out of the raw text. Each part becomes a placeholder
+     token, so all other text is escaped and can never inject HTML. */
+  function tokenize(raw, add) {
+    const s = String(raw == null ? '' : raw).replace(MATH_MARK, '');
+    /* code first, so math inside code stays code */
+    let out = '', i = 0;
+    while (i < s.length) {
+      if (s.slice(i, i + 3) === '```') {
+        let start = i + 3, lang = '';
+        const nl = s.indexOf('\n', start);
+        if (nl !== -1 && nl - start <= 24 && !/`/.test(s.slice(start, nl))) {
+          lang = s.slice(start, nl).trim();
+          start = nl + 1;
+        }
+        const close = s.indexOf('```', start);
+        if (close !== -1) {
+          let body = s.slice(start, close);
+          if (body.slice(-1) === '\n') body = body.slice(0, -1);
+          out += add('<pre class="aicode"><code' + (lang ? ' class="lang-' + esc(lang) + '"' : '') + '>' + esc(body) + '</code></pre>');
+          i = close + 3;
+          continue;
+        }
+      }
+      if (s[i] === '`') {
+        const close = s.indexOf('`', i + 1);
+        if (close !== -1 && s.slice(i + 1, close).indexOf('\n') === -1) {
+          out += add('<code class="aiic">' + esc(s.slice(i + 1, close)) + '</code>');
+          i = close + 1;
+          continue;
+        }
+      }
+      out += s[i++];
+    }
+    /* math: $$...$$, \[...\], \(...\), $...$, and bare environments */
+    const t = out;
+    out = ''; i = 0;
+    while (i < t.length) {
+      const c = t[i], n = t[i + 1];
+      if (c === '\\') {
+        if (n === '(' || n === '[') {
+          const close = n === '(' ? '\\)' : '\\]';
+          const end = t.indexOf(close, i + 2);
+          if (end !== -1 && end > i + 2) {
+            const html = katexHtml(t.slice(i + 2, end), n === '[');
+            if (html != null) { out += add(html); i = end + 2; continue; }
+          }
+        }
+        if (t.slice(i, i + 7) === '\\begin{') {
+          const m = /^\\begin\{([A-Za-z*]+)\}/.exec(t.slice(i));
+          if (m) {
+            const close = '\\end{' + m[1] + '}';
+            const end = t.indexOf(close, i + m[0].length);
+            if (end !== -1) {
+              const html = katexHtml(t.slice(i, end + close.length), true);
+              if (html != null) { out += add(html); i = end + close.length; continue; }
+            }
+          }
+        }
+        out += c + (n || '');
+        i += n ? 2 : 1;
+        continue;
+      }
+      if (c === '$') {
+        if (n === '$') {
+          const end = t.indexOf('$$', i + 2);
+          if (end !== -1 && end > i + 2) {
+            const html = katexHtml(t.slice(i + 2, end), true);
+            if (html != null) { out += add(html); i = end + 2; continue; }
+          }
+          out += '$$';
+          i += 2;
+          continue;
+        }
+        if (n && !/\s/.test(n)) {
+          let j = i + 1, end = -1;
+          while (j < t.length) {
+            const ch = t[j];
+            if (ch === '\n') break;
+            if (ch === '\\') { j += 2; continue; }
+            if (ch === '$') {
+              const after = t[j + 1];
+              if (j > i + 1 && !/\s/.test(t[j - 1]) && !(after && /[0-9]/.test(after))) end = j;
+              break;
+            }
+            j++;
+          }
+          if (end !== -1) {
+            const html = katexHtml(t.slice(i + 1, end), false);
+            if (html != null) { out += add(html); i = end + 1; continue; }
+          }
+        }
+        out += '$';
+        i++;
+        continue;
+      }
+      out += c;
+      i++;
+    }
+    return out;
+  }
+
+  function inlineMd(line) {
+    return line.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  }
+
+  /* The answer line is white and bold on a lighter line. Math still renders. */
   function fmt(text, mode) {
-    const lines = esc(mode === 'solver' ? plainMath(text) : text).split('\n');
+    const tokens = [];
+    const add = html => '\uE000' + (tokens.push(html) - 1) + '\uE001';
+    const put = h => h.replace(/\uE000(\d+)\uE001/g, function (m, n) { return tokens[+n] || ''; });
+    const marked = tokenize(text, add);
     if (mode === 'solver') {
-      return lines.map(function (line) {
-        const m = line.match(/^\s*(?:<b>)?\s*answer\s*(?:<\/b>)?\s*:\s*(.*)$/i);
-        if (m) return '<span class="ans">Answer: ' + m[1].replace(/<b>|<\/b>/g, '') + '</span>';
-        return '<div>' + (line.replace(/<b>|<\/b>/g, '') || '&nbsp;') + '</div>';
+      return marked.split('\n').map(function (line) {
+        const m = line.match(/^\s*(?:\*\*)?\s*answer\s*:?\s*(?:\*\*)?\s*:?\s*(.*)$/i);
+        if (m) return '<span class="ans">Answer: ' + put(inlineMd(esc(m[1]))) + '</span>';
+        return '<div>' + (put(inlineMd(esc(line))) || '&nbsp;') + '</div>';
       }).join('');
     }
-    return lines.map(function (line) {
-      return line.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
-    }).join('<br>');
+    return put(inlineMd(esc(marked)).replace(/\n/g, '<br>'));
   }
 
   function render() {

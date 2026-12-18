@@ -152,7 +152,7 @@ button:focus-visible{outline:2px solid #8B5CF6;outline-offset:2px}
 .rc.no span{color:#ff453a}
 .rc.bl span{color:var(--mute)}
 #omr .chips{padding-bottom:8px;-webkit-overflow-scrolling:touch}
-</style></head>
+</style><link rel="stylesheet" href="katex/katex.min.css"></head>
 <body>
 <div id="stage">
 <canvas id="cv"></canvas>
@@ -328,6 +328,7 @@ function resetInput(){cancelInput();fit();saveView();return true}
 window.__tpPause=cancelInput;window.__tpResume=resetInput;
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')cancelInput();else resetInput()});
 </script>
+<script src="katex/katex.min.js"></script>
 <script src="omr.js"></script>
 <script src="app.js"></script>
 </body></html>
