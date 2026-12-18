@@ -1,0 +1,48 @@
+name: Vendor KaTeX
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  vendor:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download KaTeX and add it to app assets
+        run: |
+          set -euo pipefail
+          V=0.19.1
+          mkdir -p /tmp/katex
+          cd /tmp/katex
+          curl -fsSL "https://registry.npmjs.org/katex/-/katex-$V.tgz" -o katex.tgz
+          tar -xzf katex.tgz
+          SRC=/tmp/katex/package
+          A="$GITHUB_WORKSPACE/app/src/main/assets/katex"
+          mkdir -p "$A/fonts"
+          cp "$SRC/dist/katex.min.js" "$A/katex.min.js"
+          cp "$SRC/LICENSE" "$A/LICENSE"
+          cp "$SRC"/dist/fonts/*.woff2 "$A/fonts/"
+          python3 - "$SRC/dist/katex.min.css" "$A/katex.min.css" <<'PY'
+          import re, sys
+          css = open(sys.argv[1]).read()
+          css = re.sub(r',url\(fonts/[^)]+\.woff\) format\("woff"\),url\(fonts/[^)]+\.ttf\) format\("truetype"\)', '', css)
+          open(sys.argv[2], 'w').write(css)
+          PY
+          ls -la "$A" "$A/fonts" | head -40
+      - name: Commit vendored files
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/katex
+          if git diff --cached --quiet; then
+            echo "KaTeX assets already present"
+          else
+            git commit -m "Bundle KaTeX 0.19.1 math renderer [skip ci]"
+            git push origin HEAD:main
+          fi
