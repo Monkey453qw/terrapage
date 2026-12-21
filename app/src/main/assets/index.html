@@ -106,6 +106,10 @@ button:focus-visible{outline:2px solid #8B5CF6;outline-offset:2px}
 #toast button[hidden]{display:none}
 #toast:not(:has(button:not([hidden]))){padding-right:18px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+#savewarn{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:80;display:flex;align-items:center;gap:12px;max-width:calc(100% - 24px);padding:10px 12px 10px 16px;border-radius:18px;background:#4a1d1a;border:.5px solid rgba(255,69,58,.65);color:#ffe9e7;font-size:13.5px;font-weight:500;box-shadow:0 10px 30px rgba(0,0,0,.6);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+#savewarn[hidden]{display:none}
+#savewarn span{min-width:0;line-height:1.3}
+#savewarn button{flex:none;height:32px;padding:0 14px;border-radius:999px;background:rgba(255,255,255,.16);color:#fff;font-weight:600}
 #omr{position:fixed;inset:0;z-index:70;background:#000;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
 #omr[hidden]{display:none}
 .ohead{display:flex;align-items:center;gap:8px;padding:8px 12px;margin:10px 12px 0;border-radius:22px;flex:none}
@@ -204,7 +208,9 @@ button:focus-visible{outline:2px solid #8B5CF6;outline-offset:2px}
 </section>
 <div id="selbar" class="glass"><button class="sb" data-act="askai"><span data-ic="ai"></span>Ask AI</button><button class="sb" data-act="dup"><span data-ic="dup"></span>Duplicate</button><button class="sb" data-act="del" style="color:#ff453a"><span data-ic="trash"></span>Delete</button></div>
 <div id="toast" class="glass"><span id="tmsg"></span><button id="tact" hidden></button></div>
+<div id="savewarn" role="alert" hidden><span>Not saved. Device storage is full or blocked. Your latest changes may be lost.</span><button id="savewarnretry" type="button">Retry</button></div>
 </div>
+<script src="store.js"></script>
 <script>
 const $=s=>document.querySelector(s),clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const cv=$('#cv'),cx=cv.getContext('2d'),dock=$('#dock');
@@ -212,11 +218,11 @@ let W,H,R,dpr=1,view={x:0,y:0,z:1},items=[],hist=[],fut=[],tool='pen',cur=null,t
 let sel=new Set(),selB=null,drag=null,lassoPts=null,lassoMode='sel',pinch=null,pan=null,erasing=null,penSeen=false;
 const COLORS=['#f5f5f7','#ffd60a','#30d158','#ff453a','#8B5CF6','#bf5af2'];
 const S={pen:{c:COLORS[0],w:4,a:1},mark:{c:COLORS[1],w:16,a:.4},erase:{w:20,mode:'pixel'}};
-try{const t=JSON.parse(localStorage.getItem('deskS')||'null');if(t)for(const k in S)Object.assign(S[k],t[k])}catch(e){}
+try{const t=TPStore.sanitizeSettings(JSON.parse(TPStore.read('deskS','null')));for(const k of Object.keys(S))Object.assign(S[k],t[k])}catch(e){}
 let zoomLock=false;
-try{const v=JSON.parse(localStorage.getItem('deskView')||'null');if(v){view={x:+v.x||0,y:+v.y||0,z:clamp(+v.z||1,.15,6)};zoomLock=!!v.lock}}catch(e){}
-let svT;function saveView(){clearTimeout(svT);svT=setTimeout(()=>{try{localStorage.setItem('deskView',JSON.stringify({x:view.x,y:view.y,z:view.z,lock:zoomLock}))}catch(e){}},300)}
-const HIST_MAX=10;function trimHist(){if(hist.length>HIST_MAX)hist.splice(0,hist.length-HIST_MAX)}
+try{const v=TPStore.sanitizeView(JSON.parse(TPStore.read('deskView','null')));view={x:v.x,y:v.y,z:v.z};zoomLock=v.lock}catch(e){}
+let svT;function saveView(){clearTimeout(svT);svT=setTimeout(()=>{TPStore.write('deskView',JSON.stringify({x:view.x,y:view.y,z:view.z,lock:zoomLock}))},300)}
+(function(){const w=$('#savewarn');if(!w)return;TPStore.setUI(()=>{w.hidden=false},()=>{w.hidden=true});const rb=$('#savewarnretry');if(rb)rb.onclick=()=>{TPStore.flush()};setInterval(()=>{if(TPStore.pendingKeys().length)TPStore.flush()},8000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&TPStore.pendingKeys().length)TPStore.flush()});})();
 const FONT='26px system-ui,sans-serif',col=c=>c==='ink'?COLORS[0]:c;
 const IC={pen:'<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 01 3 3L8 19l-4 1z"/><path d="M14.5 6.5l3 3"/>',
 mark:'<path d="M14.5 4.5l5 5L10 19H5v-5z"/><path d="M12 7l5 5"/><path d="M4 21.5h8"/>',
@@ -259,8 +265,8 @@ function draw(){
  const bar=$('#selbar'),show=sel.size&&selB&&!drag&&!pinch&&!lassoPts;bar.classList.toggle('show',!!show);
  if(show){const z=view.z,mx=(selB.x0+selB.x1)/2*z+view.x,top=selB.y0*z+view.y-66,btm=selB.y1*z+view.y+24;bar.style.left=clamp(mx,140,W-140)+'px';bar.style.top=(top<8?btm:top)+'px'}
  $('#zp').textContent=Math.round(view.z*100)+'%';bUndo.disabled=!hist.length;bRedo.disabled=!fut.length;saveView()}
-function save(){try{localStorage.setItem('deskv1',JSON.stringify(items))}catch(e){}}
-function commit(n){hist.push(items);trimHist();fut=[];items=n;draw();save()}
+function save(){TPStore.write('deskv1',JSON.stringify(items))}
+function commit(n){items=TPStore.history.push(hist,fut,items,n);draw();save()}
 function setSel(s){sel=s;selB=s.size?bounds([...s]):null;draw()}
 const mv=(it,dx,dy)=>it.t==='x'?{...it,x:it.x+dx,y:it.y+dy}:{...it,p:it.p.map((v,i)=>+(v+(i%2?dy:dx)).toFixed(1))};
 function pip(x,y,p){let c=false;for(let i=0,j=p.length-2;i<p.length;j=i,i+=2)if((p[i+1]>y)!==(p[j+1]>y)&&x<(p[j]-p[i])*(y-p[i+1])/(p[j+1]-p[i+1])+p[i])c=!c;return c}

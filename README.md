@@ -63,9 +63,11 @@ The card keeps the last 10 messages as context. It needs internet; the drawing,
 the answer sheet and the calculator do not. Without internet it shows
 `No internet` and stops.
 
-The AI uses the `openai/gpt-oss-120b` model on Groq. The key is not in the app
-source. It comes from the repository build secret `GROQ_KEY` and is passed to
-the page through the native bridge. Free-plan rate limits apply.
+The AI uses the `openai/gpt-oss-120b` model on Groq. The app has no built-in
+key. Open AI Chat and enter your own Groq API key in the setup field. The key is
+stored only in private storage on the device, through the native bridge, and is
+never kept in the page, the repo or logs. You can change or clear it at any
+time. Free-plan rate limits apply.
 
 ## Google Lens card
 
@@ -87,8 +89,9 @@ work as before from the sparkle button.
 3. Open the file on your phone or tablet. Android asks to allow installs from
    this source: allow it for your browser or file manager, then install.
 
-Updates install over the previous version and keep your pages. The APK is
-signed with one fixed key for every build, so there is nothing to uninstall.
+Updates install over the previous version and keep your pages. Releases from
+v0.3 onward use a new release signing key. If you installed the earlier v0.3
+build, uninstall it once before you install this one.
 
 ### Requirements
 
@@ -101,19 +104,26 @@ signed with one fixed key for every build, so there is nothing to uninstall.
 You need JDK 17 and the Android SDK with platform 34 and build-tools 34.0.0.
 
 ```sh
+./gradlew testDebugUnitTest
 ./gradlew assembleDebug
 ```
 
-The APK lands at `app/build/outputs/apk/debug/app-debug.apk`.
+The debug APK lands at `app/build/outputs/apk/debug/app-debug.apk`.
 
-Every push to `main` also builds the APK on GitHub Actions and updates
-`terrapage-arm64-v8a.apk` in the `v0.2` release. The AI part needs the
-`GROQ_KEY` repository secret at build time. To build a release yourself, put a
-PKCS12 keystore at `keystore/terrapage.p12` and run:
+Every push to `main` runs the JavaScript and Android unit tests on GitHub
+Actions, then builds a signed release APK and updates
+`terrapage-arm64-v8a.apk` in the `v0.3` release. The workflow signs with the
+`TERRAPAGE_KEYSTORE_BASE64`, `TERRAPAGE_STORE_PASSWORD`,
+`TERRAPAGE_KEY_PASSWORD` and `TERRAPAGE_KEY_ALIAS` repository secrets. No
+keystore or password is stored in the repository. To build a release yourself,
+set `TERRAPAGE_KEYSTORE_FILE` to a PKCS12 keystore path and set the other three
+values, then run:
 
 ```sh
 ./gradlew assembleRelease
 ```
+
+The release APK lands at `app/build/outputs/apk/release/app-release.apk`.
 
 ## Architecture
 

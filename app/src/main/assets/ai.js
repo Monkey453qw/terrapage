@@ -2,8 +2,9 @@
 (function () {
   'use strict';
 
-  /* Only the address and the model live here. The key comes from the build
-     (BuildConfig.GROQ_KEY) and stays in the native bridge. */
+  /* Only the address and the model live here. The user enters their own
+     Groq API key in the card. It is stored on the device through the native
+     bridge and never kept in this page, the repo or logs. */
   const GROQ = {
     url: 'https://api.groq.com/openai/v1/chat/completions',
     model: 'openai/gpt-oss-120b'
@@ -26,7 +27,10 @@
     seq: 0,
     cbs: {},
     open: false,
-    justClosed: 0
+    justClosed: 0,
+    hasKey: false,
+    keyEditing: false,
+    keyError: ''
   };
 
   const css = document.createElement('style');
@@ -69,6 +73,17 @@
 .aimsg .aicode{margin:.4em 0;padding:8px 9px;border-radius:9px;background:rgba(0,0,0,.32);overflow-x:auto;white-space:pre;-webkit-overflow-scrolling:touch}
 .aimsg .aicode code{font:12.5px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre}
 .aimsg .aiic{padding:1px 4px;border-radius:5px;background:rgba(0,0,0,.32);font:12.5px/1.3 ui-monospace,Menlo,Consolas,monospace}
+.aikeysetup{flex:none;margin:0 12px 8px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.06);border:.5px solid rgba(255,255,255,.1)}
+.aikeysetup [hidden]{display:none}
+.aikeyhead{font-size:13px;font-weight:600;color:#f2f3f6}
+.aikeyhint{font-size:12px;line-height:1.35;color:#b6bcc7;margin-top:3px}
+.aikeyrow{display:flex;align-items:center;gap:6px;margin-top:8px}
+.aikeyrow input{flex:1;min-width:0;height:36px;border-radius:10px;background:rgba(0,0,0,.35);border:.5px solid rgba(255,255,255,.14);padding:0 10px;font:inherit;font-size:13.5px;color:#f2f3f6;outline:0;-webkit-user-select:text;user-select:text}
+.aikeybtn{flex:none;height:36px;padding:0 12px;border-radius:10px;background:#eceef2;color:#16181c;font-size:13px;font-weight:600}
+.aikeybtn.ghost{background:rgba(255,255,255,.12);color:#e6e9ee}
+.aikeysaved{font-size:13px;color:#e6e9ee;flex:1;min-width:0}
+.aikeyerr{font-size:12px;color:#ff8f86;margin-top:6px}
+.aimsg.ainokey{background:rgba(139,92,246,.16);border:.5px solid rgba(139,92,246,.4);color:#e7e3ff}
 `;
   document.head.appendChild(css);
 
@@ -100,6 +115,24 @@
       '<button class="aitab" data-mode="chat" aria-pressed="true">Chat</button>' +
       '<button class="aitab" data-mode="solver" aria-pressed="false">Math Solver</button>' +
     '</div>' +
+    '<div class="aikeysetup" id="aikeysetup">' +
+      '<div id="aikeyempty">' +
+        '<div class="aikeyhead" id="aikeyhead">Groq API key</div>' +
+        '<div class="aikeyhint" id="aikeyhint">To use AI Chat and Math Solver, add your own Groq API key. It is saved only on this device.</div>' +
+        '<div class="aikeyrow">' +
+          '<input id="aikeyinput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your Groq API key" aria-label="Groq API key">' +
+          '<button class="aikeybtn" id="aikeysave" type="button">Save</button>' +
+        '</div>' +
+      '</div>' +
+      '<div id="aikeyset" hidden>' +
+        '<div class="aikeyrow" style="margin-top:0">' +
+          '<span class="aikeysaved">Groq API key saved on this device</span>' +
+          '<button class="aikeybtn ghost" id="aikeychange" type="button">Change</button>' +
+          '<button class="aikeybtn ghost" id="aikeyclear" type="button">Clear</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="aikeyerr" id="aikeyerr" hidden></div>' +
+    '</div>' +
     '<div class="aibody" id="aibody"></div>' +
     '<div class="aifoot">' +
       '<div class="aibar">' +
@@ -129,6 +162,96 @@
   const sendBtn = card.querySelector('#aisend');
   const keysRow = card.querySelector('#aikeys');
   const tabs = card.querySelectorAll('.aitab');
+  const keyInput = card.querySelector('#aikeyinput');
+  const keyEmpty = card.querySelector('#aikeyempty');
+  const keySet = card.querySelector('#aikeyset');
+  const keyHead = card.querySelector('#aikeyhead');
+  const keyHint = card.querySelector('#aikeyhint');
+  const keyErr = card.querySelector('#aikeyerr');
+
+  function showKeyError(msg) {
+    A.keyError = msg || '';
+    keyErr.textContent = A.keyError;
+    keyErr.hidden = !A.keyError;
+  }
+
+  function bridgeHasKey() {
+    try {
+      if (window.CanvasDesk && typeof window.CanvasDesk.hasApiKey === 'function') {
+        return !!window.CanvasDesk.hasApiKey();
+      }
+    } catch (e) { /* No bridge yet. */ }
+    return false;
+  }
+
+  function refreshKeyState() {
+    A.hasKey = bridgeHasKey();
+    updateKeyUI();
+    updateSend();
+    return A.hasKey;
+  }
+
+  function updateKeyUI() {
+    const editing = !A.hasKey || A.keyEditing;
+    keyEmpty.hidden = !editing;
+    keySet.hidden = editing;
+    keyHead.textContent = A.hasKey ? 'Change Groq API key' : 'Groq API key';
+    keyHint.textContent = A.hasKey
+      ? 'Enter a new Groq API key. It is saved only on this device.'
+      : 'To use AI Chat and Math Solver, add your own Groq API key. It is saved only on this device.';
+    keyErr.hidden = !A.keyError;
+    keyErr.textContent = A.keyError || '';
+  }
+
+  function updateSend() {
+    if (typeof TPStore === 'undefined') return;
+    const state = TPStore.aiSendState({ text: input.value, busy: A.busy[A.mode], hasKey: A.hasKey });
+    sendBtn.disabled = state.disabled;
+    const label = state.reason === 'key' ? 'Add your Groq API key first'
+      : state.reason === 'busy' ? 'Waiting for the answer'
+      : state.reason === 'empty' ? 'Type a message first'
+      : 'Send';
+    sendBtn.title = label;
+    sendBtn.setAttribute('aria-label', label);
+  }
+
+  function saveKey() {
+    const val = keyInput.value.trim();
+    showKeyError('');
+    if (!val) { showKeyError('Enter your Groq API key.'); return; }
+    let ok = false;
+    try {
+      if (window.CanvasDesk && typeof window.CanvasDesk.saveApiKey === 'function') {
+        ok = !!window.CanvasDesk.saveApiKey(val);
+      }
+    } catch (e) { ok = false; }
+    if (!ok) { showKeyError('Could not save the key. Try again.'); return; }
+    keyInput.value = '';
+    A.keyEditing = false;
+    refreshKeyState();
+    render();
+  }
+
+  function clearKey() {
+    showKeyError('');
+    try {
+      if (window.CanvasDesk && typeof window.CanvasDesk.clearApiKey === 'function') {
+        window.CanvasDesk.clearApiKey();
+      }
+    } catch (e) { /* Key state refreshes below. */ }
+    A.keyEditing = false;
+    keyInput.value = '';
+    refreshKeyState();
+    render();
+  }
+
+  function startKeyChange() {
+    showKeyError('');
+    A.keyEditing = true;
+    keyInput.value = '';
+    updateKeyUI();
+    try { keyInput.focus(); } catch (e) {}
+  }
 
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
@@ -272,7 +395,8 @@
   function render() {
     const list = A.msgs[A.mode];
     let h = '';
-    if (!list.length) h = '<div class="aimsg assistant">' + esc(GREET[A.mode]) + '</div>';
+    if (!A.hasKey) h += '<div class="aimsg assistant ainokey">Add your Groq API key above to use ' + (A.mode === 'solver' ? 'Math Solver' : 'AI Chat') + '.</div>';
+    if (!list.length) h += '<div class="aimsg assistant">' + esc(GREET[A.mode]) + '</div>';
     list.forEach(function (m, i) {
       const cls = m.role === 'user' ? 'user' : 'assistant';
       let bubble = '<div class="aimsg ' + cls + '">' +
@@ -308,6 +432,7 @@
     input.placeholder = PLACE[mode];
     keysRow.hidden = mode !== 'solver';
     render();
+    updateSend();
   }
 
   function open() {
@@ -315,6 +440,7 @@
     if (window.closeCalcCard) window.closeCalcCard();
     card.hidden = false;
     if (window.closePops) closePops();
+    refreshKeyState();
     setMode(A.mode);
     fit();
     render();
@@ -372,6 +498,7 @@
         delete A.cbs[id];
         resolve({ status: status, body: raw || '' });
       }
+      if (!A.hasKey) { finish(-2, ''); return; }
       A.cbs[id] = finish;
       timer = setTimeout(function () { finish(0, ''); }, 120000);
       if (window.CanvasDesk && typeof window.CanvasDesk.aiChat === 'function') {
@@ -404,7 +531,7 @@
 
   function statusMsg(status) {
     if (status === 429) return 'Limit reached. Wait a moment and try again.';
-    if (status === 401 || status === 403) return 'Key problem. Try again later.';
+    if (status === 401 || status === 403) return 'Key problem. Check your Groq API key.';
     return 'Something went wrong. Try again.';
   }
 
@@ -459,20 +586,34 @@
       if (canRetry) think.retry = true;
     }
     A.busy[mode] = false;
-    sendBtn.disabled = A.busy[A.mode];
+    if (res.status === -2 || res.status === 401 || res.status === 403) {
+      refreshKeyState();
+      if (res.status === 401 || res.status === 403) showKeyError('Groq did not accept this key. Check it or save a new key.');
+    }
+    updateSend();
     render();
   }
 
   function send() {
     const mode = A.mode;
     const typed = input.value.trim();
-    if (!typed || A.busy[mode]) return;
+    if (A.busy[mode]) return;
+    if (!A.hasKey) refreshKeyState();
+    if (!A.hasKey) {
+      showKeyError('Add your Groq API key to send a message.');
+      updateKeyUI();
+      updateSend();
+      render();
+      try { keyInput.focus(); } catch (e) {}
+      return;
+    }
+    if (!typed) { updateSend(); return; }
     const list = A.msgs[mode];
     const um = { role: 'user', content: typed };
     input.value = '';
     list.push(um);
     A.busy[mode] = true;
-    sendBtn.disabled = true;
+    updateSend();
     render();
 
     const think = { role: 'assistant', thinking: true, content: '' };
@@ -485,7 +626,7 @@
       think.content = 'No internet';
       think.error = true;
       A.busy[mode] = false;
-      sendBtn.disabled = A.busy[A.mode];
+      updateSend();
       render();
       return;
     }
@@ -499,11 +640,18 @@
     const list = A.msgs[mode];
     const m = list[i];
     if (!m || !m.retry || A.busy[mode]) return;
+    if (!A.hasKey) refreshKeyState();
+    if (!A.hasKey) {
+      showKeyError('Add your Groq API key to send a message.');
+      updateKeyUI();
+      updateSend();
+      return;
+    }
     list.splice(i, 1);
     const think = { role: 'assistant', thinking: true, content: '' };
     list.push(think);
     A.busy[mode] = true;
-    sendBtn.disabled = true;
+    updateSend();
     render();
     runRequest(mode, list, think);
   }
@@ -513,27 +661,40 @@
     if (!b) return;
     if (b.dataset.aiact === 'close') { close(); return; }
     if (b.dataset.mode) { setMode(b.dataset.mode); return; }
+    if (b.id === 'aikeysave') { saveKey(); return; }
+    if (b.id === 'aikeychange') { startKeyChange(); return; }
+    if (b.id === 'aikeyclear') { clearKey(); return; }
     if (b.id === 'aisend') { send(); return; }
     if (b.classList.contains('aireset')) {
       A.msgs[A.mode].length = 0;
-      sendBtn.disabled = A.busy[A.mode];
+      updateSend();
       render();
       return;
     }
     if (b.classList.contains('aikey')) {
       input.value += b.dataset.k;
+      updateSend();
       input.focus();
       return;
     }
     if (b.dataset.aiRetry != null) { retryAt(+b.dataset.aiRetry); return; }
   });
 
+  input.addEventListener('input', updateSend);
   input.addEventListener('keydown', function (e) {
     if (e.key === 'Enter') {
       e.preventDefault();
       send();
     }
   });
+  keyInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      saveKey();
+    }
+  });
+
+  refreshKeyState();
 
   /* the hardware back button closes the card first */
   const backPlain = window.AndroidBack;

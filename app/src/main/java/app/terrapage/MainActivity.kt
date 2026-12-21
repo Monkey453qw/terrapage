@@ -3,7 +3,9 @@ package app.terrapage
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
@@ -43,6 +45,7 @@ class MainActivity : Activity() {
     private val ui = Handler(Looper.getMainLooper())
 
     /* Google Lens card: a second WebView over the left card area. */
+    private var lensRoot: FrameLayout? = null
     private var lensCard: FrameLayout? = null
     private var lensBody: FrameLayout? = null
     private var lensWeb: WebView? = null
@@ -56,7 +59,11 @@ class MainActivity : Activity() {
         private const val LENS_UA =
             "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 " +
                 "(KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+        private const val PREFS = "terrapage_private"
+        private const val API_KEY = "groq_api_key"
     }
+
+    private fun prefs() = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -116,11 +123,6 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     private fun buildLensCard(root: FrameLayout) {
         val dm = resources.displayMetrics
-        val tablet = dm.widthPixels / dm.density >= 700f
-        val share = if (tablet) 0.72 else 0.62
-        val cardW = minOf(dp(340), dm.widthPixels - dp(24))
-        val cardH = maxOf(dp(240), minOf((dm.heightPixels * share).toInt(), dm.heightPixels - dp(20)))
-        val cardTop = ((dm.heightPixels - cardH) * 0.42).toInt()
 
         val card = FrameLayout(this)
         val bg = GradientDrawable()
@@ -207,15 +209,41 @@ class MainActivity : Activity() {
         body.addView(errBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         card.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        val clp = FrameLayout.LayoutParams(cardW, cardH, Gravity.TOP or Gravity.LEFT)
-        clp.leftMargin = dp(12)
-        clp.topMargin = cardTop
+        val startW = if (root.width > 0) root.width else dm.widthPixels
+        val startH = if (root.height > 0) root.height else dm.heightPixels
+        val box0 = LensLayout.compute(startW, startH, dm.density)
+        val clp = FrameLayout.LayoutParams(box0.width, box0.height, Gravity.TOP or Gravity.LEFT)
+        clp.leftMargin = box0.left
+        clp.topMargin = box0.top
         root.addView(card, clp)
 
+        lensRoot = root
         lensCard = card
         lensLoading = loading
         lensError = errBox
         lensErrorText = errText
+        layoutLensCard()
+        root.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
+            if (r - l != oldR - oldL || b - t != oldB - oldT) layoutLensCard()
+        }
+    }
+
+    /* Recompute the card box after a rotation, window resize or split-screen change. */
+    private fun layoutLensCard() {
+        val root = lensRoot ?: return
+        val card = lensCard ?: return
+        val dm = resources.displayMetrics
+        val w = if (root.width > 0) root.width else dm.widthPixels
+        val h = if (root.height > 0) root.height else dm.heightPixels
+        val box = LensLayout.compute(w, h, dm.density)
+        val lp = card.layoutParams as? FrameLayout.LayoutParams
+            ?: FrameLayout.LayoutParams(box.width, box.height)
+        lp.gravity = Gravity.TOP or Gravity.LEFT
+        lp.width = box.width
+        lp.height = box.height
+        lp.leftMargin = box.left
+        lp.topMargin = box.top
+        card.layoutParams = lp
     }
 
     /* Create the Lens WebView only when the card opens for the first time. */
@@ -330,6 +358,7 @@ class MainActivity : Activity() {
             lensData = dataUrl
             val card = lensCard ?: return@post
             ensureLensWeb()
+            layoutLensCard()
             card.visibility = View.VISIBLE
             card.bringToFront()
             startLensUpload()
@@ -457,6 +486,12 @@ class MainActivity : Activity() {
         callPage("__tpResume")
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        layoutLensCard()
+        ui.post { layoutLensCard() }
+    }
+
     @Suppress("DEPRECATION")
     private fun hideBars() {
         val flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
@@ -512,12 +547,27 @@ class MainActivity : Activity() {
             openLens(dataUrl)
         }
 
+        /* The user enters their own key in the AI Chat card. It is stored in private
+           app storage and only read here on the device. It is never logged or sent to JS. */
+        @JavascriptInterface
+        fun hasApiKey(): Boolean = prefs().getString(API_KEY, "")?.isNotBlank() == true
+
+        @JavascriptInterface
+        fun saveApiKey(key: String): Boolean {
+            val k = key.trim()
+            if (k.isEmpty() || k.length > 512) return false
+            for (c in k) if (c.isWhitespace() || c.isISOControl()) return false
+            return prefs().edit().putString(API_KEY, k).commit()
+        }
+
+        @JavascriptInterface
+        fun clearApiKey(): Boolean = prefs().edit().remove(API_KEY).commit()
+
         /* The page runs from file://, so a plain fetch can be blocked. This bridge posts
-           the request on a background thread and hands the answer back to the page.
-           The key comes from the build (BuildConfig.GROQ_KEY), never from the page. */
+           the request on a background thread and hands the answer back to the page. */
         @JavascriptInterface
         fun aiChat(payload: String, id: String) {
-            val key = BuildConfig.GROQ_KEY
+            val key = prefs().getString(API_KEY, "").orEmpty()
             if (key.isBlank()) {
                 ui.post {
                     web.evaluateJavascript(

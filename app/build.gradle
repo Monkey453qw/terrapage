@@ -3,6 +3,8 @@ plugins {
     id 'org.jetbrains.kotlin.android'
 }
 
+def releaseStoreFile = System.getenv('TERRAPAGE_KEYSTORE_FILE')
+
 android {
     namespace 'app.terrapage'
     compileSdk 34
@@ -13,38 +15,34 @@ android {
         targetSdk 34
         // Every build gets a higher version, so a new APK installs over the old one.
         versionCode = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
-        versionName "1.0"
+        versionName "0.3"
         ndk {
             abiFilters "arm64-v8a"
         }
-        // The Groq key comes from the build machine, never from the repo.
-        buildConfigField "String", "GROQ_KEY", "\"" + (System.getenv('GROQ_KEY') ?: "") + "\""
     }
 
-    buildFeatures {
-        buildConfig true
-    }
-
-    // One fixed key for every build. A new APK then installs over the old one,
-    // with the saved pages kept, and no uninstall is needed.
+    // Release signing uses the keystore decoded from repository secrets in CI.
+    // No keystore or password is stored in the repository.
     signingConfigs {
-        stable {
-            storeFile file('../keystore/terrapage.p12')
-            storeType 'PKCS12'
-            storePassword 'terrapage'
-            keyAlias 'terrapage'
-            keyPassword 'terrapage'
+        if (releaseStoreFile) {
+            release {
+                storeFile file(releaseStoreFile)
+                storePassword System.getenv('TERRAPAGE_STORE_PASSWORD') ?: ''
+                keyAlias System.getenv('TERRAPAGE_KEY_ALIAS') ?: ''
+                keyPassword System.getenv('TERRAPAGE_KEY_PASSWORD') ?: ''
+            }
         }
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig signingConfigs.stable
+            if (releaseStoreFile) {
+                signingConfig signingConfigs.release
+            }
         }
         debug {
             minifyEnabled false
-            signingConfig signingConfigs.stable
         }
     }
 
@@ -62,4 +60,8 @@ android {
             excludes += ['META-INF/*.kotlin_module']
         }
     }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
 }

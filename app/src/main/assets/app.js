@@ -23,7 +23,7 @@ function refreshPop(t){const el=$('#pop-'+t),s=S[t];
  el.querySelectorAll('.sw[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===s.c));
  const cu=el.querySelector('.custom'),own=!COLORS.includes(s.c);cu.setAttribute('aria-pressed',own);own?cu.style.setProperty('--c',s.c):cu.style.removeProperty('--c');
  const pa=el.querySelector('path');pa.setAttribute('stroke',s.c);pa.setAttribute('stroke-width',Math.min(s.w,40));pa.setAttribute('opacity',s.a)}
-function saveS(){try{localStorage.setItem('deskS',JSON.stringify(S))}catch(e){}}
+function saveS(){TPStore.write('deskS',JSON.stringify(S))}
 function closePops(){document.querySelectorAll('.pop.open').forEach(p=>p.classList.remove('open'));closeUpop()}
 function openPop(t){const el=$('#pop-'+t);refreshPop(t);el.style.setProperty('--sx','0px');
  const r=el.parentElement.getBoundingClientRect(),w=el.offsetWidth,l=r.left+r.width/2-w/2;
@@ -41,8 +41,8 @@ function sync(){
 function setCalcTab(t){document.querySelectorAll('.caltab').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ctab===t));$('#calcPane').hidden=t!=='calc';$('#convPane').hidden=t!=='conv';const h=$('#calc header span');if(h)h.textContent=t==='conv'?'Converter':'Calculator';sync()}
 function toggle(id){const c=$('#'+id);c.hidden=!c.hidden;front(c);sync()}
 function setTool(t){closePops();tool=t;if(sel.size)setSel(new Set());sync()}
-function undo(){if(hist.length){fut.push(items);items=hist.pop();trimHist();setSel(new Set());save()}}
-function redo(){if(fut.length){hist.push(items);items=fut.pop();trimHist();setSel(new Set());save()}}
+function undo(){const n=TPStore.history.undo(hist,fut,items);if(n){items=n;setSel(new Set());save()}}
+function redo(){const n=TPStore.history.redo(hist,fut,items);if(n){items=n;setSel(new Set());save()}}
 function delSel(){if(!sel.size)return;commit(items.filter(it=>!sel.has(it)));setSel(new Set())}
 function dupSel(){if(!sel.size)return;const ns=new Set(),add=[...sel].map(it=>{const m=mv(it,28,28);ns.add(m);return m});commit([...items,...add]);setSel(ns)}
 /* draw only the selected strokes on a black canvas, at their original size, for Google Lens */
@@ -181,7 +181,7 @@ document.addEventListener('click',e=>{
   if(uFrom===uTo&&Object.keys(U[cat]).length>1){if(uWhich==='from')uTo=Object.keys(U[cat]).find(x=>x!==uFrom);else uFrom=Object.keys(U[cat]).find(x=>x!==uTo)}
   hap();closeUpop();fillUnits();sync();return}});
 /* export */
-const HIDE_FROM_EXPORT=['cv','selbar','upop','zoom','dock','toast','topbar','omrside'];
+const HIDE_FROM_EXPORT=['cv','selbar','upop','zoom','dock','toast','topbar','omrside','savewarn'];
 function itemTo(g,it){
  if(it.t==='x'){g.globalAlpha=1;g.fillStyle=col(it.c);g.font=FONT;g.fillText(it.s,it.x,it.y);return}
  const p=it.p;g.globalAlpha=it.a;g.lineWidth=it.w;g.lineCap=g.lineJoin='round';g.strokeStyle=col(it.c);
@@ -307,14 +307,12 @@ function placeDock(x,y,store=true){
  dock.style.bottom='auto';
  dock.style.transform='none';
  if(store){
-  try{
-   localStorage.setItem('deskDock',JSON.stringify({x,y}));
-  }catch(e){}
+  TPStore.write('deskDock',JSON.stringify({x,y}));
  }
 }
 try{
- const p=JSON.parse(localStorage.getItem('deskDock')||'null');
- if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y)){
+ const p=TPStore.sanitizeDock(JSON.parse(TPStore.read('deskDock','null')));
+ if(p){
   requestAnimationFrame(()=>placeDock(p.x,p.y,false));
  }
 }catch(e){}
@@ -413,7 +411,7 @@ inside=function(it,p){
 document.querySelectorAll('[data-ic]').forEach(b=>b.innerHTML=svg(b.dataset.ic));
 const KT={pen:'Pen (P)',mark:'Highlighter (H)',erase:'Eraser (E)',sel:'Select (V)'};
 document.querySelectorAll('[aria-label]').forEach(b=>{b.title=KT[b.dataset.tool]||b.getAttribute('aria-label')});
-try{const s=JSON.parse(localStorage.getItem('deskv1')||'[]');if(Array.isArray(s))items=s}catch(e){}
+try{items=TPStore.sanitizeItems(JSON.parse(TPStore.read('deskv1','[]')))}catch(e){items=[]}
 buildPops();addEventListener('resize',fit);fit();showCalc();fillUnits();sync();
 $('#calc').style.cssText+=`left:${Math.max(12,W-340)}px;top:64px`;
 /* a quick tap makes a stroke with one point, and canvas does not stroke a zero-length path, so draw it as a dot */

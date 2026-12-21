@@ -1,16 +1,23 @@
 /* OMR answer sheet */
 const OPTS=['A','B','C','D'];
-const OMR={count:50,marks:{},key:{},step:1,scroll:0};
-try{const o=JSON.parse(localStorage.getItem('deskO')||'null');if(o){OMR.count=clamp(o.count|0,1,500)||50;OMR.marks=o.marks||{};OMR.key=o.key||{};OMR.step=clamp(o.step|0,1,4)}}catch(e){}
-function saveO(){try{localStorage.setItem('deskO',JSON.stringify({count:OMR.count,marks:OMR.marks,key:OMR.key,step:OMR.step}))}catch(e){}}
+let OMR={count:50,marks:{},key:{},step:1,scroll:0};
+try{OMR=TPStore.sanitizeOmr(JSON.parse(TPStore.read('deskO','null')))}catch(e){OMR=TPStore.sanitizeOmr(null)}
+function saveO(){TPStore.write('deskO',JSON.stringify({count:OMR.count,marks:OMR.marks,key:OMR.key,step:OMR.step}))}
 const omrSrc=()=>OMR.step===3?OMR.key:OMR.marks;
+function renderCell(cell,q,v){
+ cell.textContent='';
+ const b=document.createElement('b');b.textContent=String(q);cell.appendChild(b);
+ const row=document.createElement('div');row.className='obub';
+ for(const o of OPTS){const btn=document.createElement('button');btn.className='ob';btn.dataset.o=o;btn.setAttribute('aria-pressed',v===o?'true':'false');btn.textContent=o;row.appendChild(btn)}
+ cell.appendChild(row)}
 const secList=n=>{const o=[];for(let s=1;s<=n;s+=50)o.push([s,Math.min(n,s+49)]);return o};
 const bubHtml=v=>`<div class="obub">${OPTS.map(o=>`<button class="ob" data-o="${o}" aria-pressed="${v===o}">${o}</button>`).join('')}</div>`;
 function secCounts(a){const src=omrSrc();let n=0;for(let q=a;q<=Math.min(OMR.count,a+49);q++)if(src[q])n++;return n+' marked'}
 function secGridHtml(){return secList(OMR.count).map(([a,b])=>`<section class="osec" data-a="${a}"><div class="osech"><span>Questions ${a}–${b}</span><span>0 marked</span></div><div class="ogrid" data-a="${a}"></div></section>`).join('')}
-function fillSection(el){if(!el||el.dataset.done)return;const a=+el.dataset.a,grid=el.querySelector('.ogrid'),src=omrSrc();let h='';
- for(let q=a;q<=Math.min(OMR.count,a+49);q++)h+=`<div class="oq" data-q="${q}"><b>${q}</b>${bubHtml(src[q]||'')}</div>`;
- grid.innerHTML=h;el.dataset.done='1';const sp=el.querySelector('.osech span:last-child');if(sp)sp.textContent=secCounts(a)}
+function fillSection(el){if(!el||el.dataset.done)return;const a=+el.dataset.a,grid=el.querySelector('.ogrid'),src=omrSrc();
+ grid.textContent='';
+ for(let q=a;q<=Math.min(OMR.count,a+49);q++){const cell=document.createElement('div');cell.className='oq';cell.dataset.q=String(q);renderCell(cell,q,src[q]||'');grid.appendChild(cell)}
+ el.dataset.done='1';const sp=el.querySelector('.osech span:last-child');if(sp)sp.textContent=secCounts(a)}
 function fillVisible(){const box=$('#obody').getBoundingClientRect();document.querySelectorAll('#obody .osec').forEach(el=>{const r=el.getBoundingClientRect();if(r.bottom>box.top-700&&r.top<box.bottom+700)fillSection(el)})}
 /* bubbles sized for a finger: the phone gets 2 columns, wide screens up to 5 */
 (function(){const st=document.createElement('style');st.textContent=`#obody .ogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px}
@@ -23,15 +30,10 @@ function fillVisible(){const box=$('#obody').getBoundingClientRect();document.qu
 function omrChrome(){const st=OMR.step,$c=$('#ocount');
  $('#otitle').textContent=st===3?'Answer key':st===4?'Result':'Answer sheet';
  $('#osub').textContent=st===1?'Step 1 of 4 · Question count':st===2?'Step 2 of 4 · Fill your answers':st===3?'Step 3 of 4 · Fill the answer key':'Step 4 of 4 · Your score';
- let n=0;const src=omrSrc();for(const q in src)if(+q<=OMR.count)n++;
+ let n=0;const src=omrSrc();for(const q of Object.keys(src))if(+q<=OMR.count)n++;
  $c.textContent=st===2||st===3?n+' of '+OMR.count+' bubbled':st===4?Math.round(acc()*10)/10+'%':'0 of '+OMR.count}
 const acc=()=>score().acc;
-function score(){const m=OMR.marks,k=OMR.key,c=OMR.count;let cor=0,wr=0,att=0;const rows=[];
- for(let q=1;q<=c;q++){const a=m[q],b=k[q];if(a)att++;let cls='bl',lab='–';
-  if(a&&b){if(a===b){cor++;cls='ok';lab=a}else{wr++;cls='no';lab=a+' · '+b}}
-  else if(a&&!b){wr++;cls='no';lab=a}
-  rows.push({q,cls,lab})}
- return{c:OMR.count,cor,wr,att,blank:c-att,acc:att?cor/att*100:0,rows}}
+function score(){return TPStore.omrScore(OMR)}
 function stepBody(){const c=OMR.count;
  if(OMR.step===1)return `<div class="ohero"><h1>Answer sheet</h1><p>Choose how many questions your paper has.</p></div><div class="obig" id="opreview">${c}</div><div class="chips" id="opresets">${[25,50,100,150,200].map(n=>`<button data-n="${n}" aria-pressed="${n===c}">${n}</button>`).join('')}</div><div class="ofield"><input id="oexact" inputmode="numeric" value="${c}" aria-label="Exact count" placeholder="Exact count"></div>`;
  if(OMR.step===2||OMR.step===3)return `<div class="chips" id="osecchips">${secList(c).map(([a])=>`<button data-sec="${a}" aria-pressed="${a===1}">${a}–${Math.min(c,a+49)}</button>`).join('')}<button data-sec="blank">First blank</button></div>${secGridHtml()}`;
@@ -65,12 +67,12 @@ $('#omr').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
    toast(isKey?'Answer key cleared':'Answers cleared','Undo',()=>{Object.assign(isKey?OMR.key:OMR.marks,bak);saveO();renderOmr()})}
   if(a==='reset'){OMR.marks={};OMR.key={};OMR.step=2;OMR.scroll=0;saveO();renderOmr();toast('Sheet cleared')}
   return}
- if(d.n){OMR.count=+d.n;OMR.marks={};OMR.key={};document.querySelectorAll('#opresets button').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.n===OMR.count));const pr=$('#opreview');if(pr)pr.textContent=OMR.count;const inp=$('#oexact');if(inp)inp.value=OMR.count;saveO();return}
+ if(d.n){const n=+d.n;if(![25,50,100,150,200].includes(n))return;OMR.count=n;OMR.marks={};OMR.key={};document.querySelectorAll('#opresets button').forEach(x=>x.setAttribute('aria-pressed',+x.dataset.n===OMR.count));const pr=$('#opreview');if(pr)pr.textContent=OMR.count;const inp=$('#oexact');if(inp)inp.value=OMR.count;saveO();return}
  if(d.sec){const body=$('#obody');if(d.sec==='blank'){let q=0;for(let i=1;i<=OMR.count;i++)if(!OMR.marks[i]){q=i;break}if(q)jumpTo(q);else toast('All questions are marked');return}
   document.querySelectorAll('#osecchips button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.sec===d.sec));const sec=body.querySelector(`.osec[data-a="${d.sec}"]`);if(sec){fillSection(sec);sec.scrollIntoView({block:'start'})}return}
- if(b.classList.contains('ob')){const q=+b.closest('.oq').dataset.q,o=d.o,src=omrSrc();if(src[q]===o)delete src[q];else src[q]=o;hap();
+ if(b.classList.contains('ob')){const q=+b.closest('.oq').dataset.q,o=d.o,src=omrSrc();if(!(q>=1&&q<=OMR.count)||!OPTS.includes(o))return;if(src[q]===o)delete src[q];else src[q]=o;hap();
   const cell=b.closest('.oq');const keep=b.closest('.osec');const scroll=$('#obody').scrollTop;
-  cell.innerHTML=`<b>${q}</b>${bubHtml(src[q]||'')}`;
+  renderCell(cell,q,src[q]||'');
   const sp=keep.querySelector('.osech span:last-child');if(sp)sp.textContent=secCounts(+keep.dataset.a);
   saveO();omrChrome();$('#obody').scrollTop=scroll;return}
  if(d.q&&b.classList.contains('rc')){jumpTo(+d.q);return}});
