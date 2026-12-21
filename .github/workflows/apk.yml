@@ -6,14 +6,32 @@ on:
     paths-ignore:
       - 'README.md'
       - 'LICENSE'
-      - '.github/workflows/cleanup.yml'
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: JavaScript syntax checks and unit tests
+        run: |
+          set -euo pipefail
+          for f in app/src/main/assets/store.js app/src/main/assets/omr.js app/src/main/assets/app.js app/src/main/assets/ai.js; do
+            node --check "$f"
+          done
+          node tools/tests/run-tests.js
+
   build:
+    needs: test
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -39,61 +57,121 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
           echo "$SDK/platform-tools" >> "$GITHUB_PATH"
 
-      - name: Gradle wrapper
+      - name: Decode release keystore
+        env:
+          TERRAPAGE_KEYSTORE_BASE64: ${{ secrets.TERRAPAGE_KEYSTORE_BASE64 }}
         run: |
-          if [ ! -f gradle/wrapper/gradle-wrapper.jar ] || [ ! -f gradlew ]; then
-            curl -fsSL -o gradle/wrapper/gradle-wrapper.jar https://raw.githubusercontent.com/gradle/gradle/v8.7.0/gradle/wrapper/gradle-wrapper.jar
-            curl -fsSL -o gradlew https://raw.githubusercontent.com/gradle/gradle/v8.7.0/gradlew
+          set -euo pipefail
+          umask 077
+          if [ -z "${TERRAPAGE_KEYSTORE_BASE64:-}" ]; then
+            echo "Missing TERRAPAGE_KEYSTORE_BASE64 secret" >&2
+            exit 1
           fi
-          chmod +x gradlew
-          ./gradlew --version
-
-      - name: Throwaway debug keystore
-        run: |
-          mkdir -p "$HOME/.android"
-          keytool -genkeypair -v \
-            -keystore "$HOME/.android/debug.keystore" \
-            -storepass android -keypass android \
-            -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          KEYSTORE_PATH="$RUNNER_TEMP/terrapage-release.p12"
+          printf '%s' "$TERRAPAGE_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          echo "TERRAPAGE_KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
       - name: Make launcher mipmaps from the icon webp
         run: |
           chmod +x tools/make_mipmaps.sh
           tools/make_mipmaps.sh
 
-      - name: Build debug APK (arm64-v8a)
+      - name: Run Android unit tests
         env:
-          GROQ_KEY: ${{ secrets.GROQ_KEY }}
+          TERRAPAGE_STORE_PASSWORD: ${{ secrets.TERRAPAGE_STORE_PASSWORD }}
+          TERRAPAGE_KEY_PASSWORD: ${{ secrets.TERRAPAGE_KEY_PASSWORD }}
+          TERRAPAGE_KEY_ALIAS: ${{ secrets.TERRAPAGE_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Build release APK
+        env:
+          TERRAPAGE_STORE_PASSWORD: ${{ secrets.TERRAPAGE_STORE_PASSWORD }}
+          TERRAPAGE_KEY_PASSWORD: ${{ secrets.TERRAPAGE_KEY_PASSWORD }}
+          TERRAPAGE_KEY_ALIAS: ${{ secrets.TERRAPAGE_KEY_ALIAS }}
         run: |
           set -euo pipefail
           test -f app/src/main/assets/katex/katex.min.js
           test -f app/src/main/assets/katex/katex.min.css
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Verify release APK
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          AAPT="$ANDROID_HOME/build-tools/34.0.0/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          echo "$BADGING" | grep -q "package: name='app.terrapage' versionCode='[0-9]*' versionName='0.3'"
+          if echo "$BADGING" | grep -q "application-debuggable"; then
+            echo "APK must not be debuggable" >&2
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          DIGEST="$("$APKSIGNER" verify --print-certs "$APK" | awk -F': ' '/certificate SHA-256 digest:/{print $2; exit}')"
+          OLD_DIGEST="53aaf64b76bbcb1b2c6047f9b434776f58ea66bab99dda42d0ea1eb0ad70a5a4"
+          if [ -z "$DIGEST" ] || [ "$DIGEST" = "$OLD_DIGEST" ]; then
+            echo "APK is not signed with the new release key" >&2
+            exit 1
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: terrapage-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: terrapage-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
       - name: Publish into the v0.3 release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           TAG="v0.3"
-          APK=app/build/outputs/apk/debug/app-debug.apk
+          APK=app/build/outputs/apk/release/app-release.apk
           cp "$APK" terrapage-arm64-v8a.apk
+          NOTES_FILE="$RUNNER_TEMP/terrapage-v0.3-notes.md"
+          cat > "$NOTES_FILE" <<'EOF'
+Offline handwriting canvas for Android tablets, now with real math in AI answers.
+
+**New in v0.3**
+
+- Render LaTeX math as real math in AI Chat, Math Solver answers and steps, and saved chat history
+- Inline and display math: fractions, exponents, subscripts, roots, Greek letters, bold vectors, matrices and aligned equations
+- KaTeX is bundled inside the app. Math works offline with no CDN and no external fonts
+- Model text is escaped before it goes into the page. Code blocks and plain text stay as they are
+- Add your own Groq API key inside AI Chat. The key is saved only on this device
+- New release signing key and a non-debug release build
+
+**Install**
+
+1. If you installed an earlier v0.3 build, uninstall it once. This v0.3 uses a new signing key
+2. Download `terrapage-arm64-v8a.apk`
+3. Open it on the tablet and allow installs from this source
+4. Open AI Chat and enter your own Groq API key
+5. Needs Android 7.0 or newer on a 64-bit ARM device
+EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "release $TAG already exists; replacing its APK only"
+            gh release edit "$TAG" --title "TerraPage v0.3" --notes-file "$NOTES_FILE"
             gh release upload "$TAG" terrapage-arm64-v8a.apk --clobber
           else
             gh release create "$TAG" \
               --title "TerraPage v0.3" \
               --target "$GITHUB_SHA" \
               --latest \
-              --notes $'Offline handwriting canvas for Android tablets, now with real math in AI answers.\n\n**New in v0.3**\n\n- Render LaTeX math as real math in AI Chat, Math Solver answers and steps, and saved chat history\n- Inline and display math: fractions, exponents, subscripts, roots, Greek letters, bold vectors, matrices and aligned equations\n- KaTeX is bundled inside the app. Math works offline with no CDN and no external fonts\n- Model text is escaped before it goes into the page. Code blocks and plain text stay as they are\n- Same pen, eraser, canvas, calculator, converter, answer sheet and Google Lens features\n\n**Install**\n\n1. Download `terrapage-arm64-v8a.apk`\n2. Open it on the tablet and allow installs from this source\n3. Needs Android 7.0 or newer on a 64-bit ARM device\n\nDrawing, the answer sheet, the calculator and math rendering work fully offline. Updates install over the previous version and keep your pages.'
+              --notes-file "$NOTES_FILE"
             gh release upload "$TAG" terrapage-arm64-v8a.apk --clobber
+          fi
+
+      - name: Delete temporary keystore
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ -n "${TERRAPAGE_KEYSTORE_FILE:-}" ]; then
+            rm -f "$TERRAPAGE_KEYSTORE_FILE"
           fi
