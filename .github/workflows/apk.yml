@@ -136,25 +136,25 @@ jobs:
           cp "$APK" terrapage-arm64-v8a.apk
           NOTES_FILE="$RUNNER_TEMP/terrapage-v0.3-notes.md"
           cat > "$NOTES_FILE" <<'EOF'
-Offline handwriting canvas for Android tablets, now with real math in AI answers.
+          Offline handwriting canvas for Android tablets, now with real math in AI answers.
 
-**New in v0.3**
+          **New in v0.3**
 
-- Render LaTeX math as real math in AI Chat, Math Solver answers and steps, and saved chat history
-- Inline and display math: fractions, exponents, subscripts, roots, Greek letters, bold vectors, matrices and aligned equations
-- KaTeX is bundled inside the app. Math works offline with no CDN and no external fonts
-- Model text is escaped before it goes into the page. Code blocks and plain text stay as they are
-- Add your own Groq API key inside AI Chat. The key is saved only on this device
-- New release signing key and a non-debug release build
+          - Render LaTeX math as real math in AI Chat, Math Solver answers and steps, and saved chat history
+          - Inline and display math: fractions, exponents, subscripts, roots, Greek letters, bold vectors, matrices and aligned equations
+          - KaTeX is bundled inside the app. Math works offline with no CDN and no external fonts
+          - Model text is escaped before it goes into the page. Code blocks and plain text stay as they are
+          - Add your own Groq API key inside AI Chat. The key is saved only on this device
+          - New release signing key and a non-debug release build
 
-**Install**
+          **Install**
 
-1. If you installed an earlier v0.3 build, uninstall it once. This v0.3 uses a new signing key
-2. Download `terrapage-arm64-v8a.apk`
-3. Open it on the tablet and allow installs from this source
-4. Open AI Chat and enter your own Groq API key
-5. Needs Android 7.0 or newer on a 64-bit ARM device
-EOF
+          1. If you installed an earlier v0.3 build, uninstall it once. This v0.3 uses a new signing key
+          2. Download `terrapage-arm64-v8a.apk`
+          3. Open it on the tablet and allow installs from this source
+          4. Open AI Chat and enter your own Groq API key
+          5. Needs Android 7.0 or newer on a 64-bit ARM device
+          EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "release $TAG already exists; replacing its APK only"
             gh release edit "$TAG" --title "TerraPage v0.3" --notes-file "$NOTES_FILE"
