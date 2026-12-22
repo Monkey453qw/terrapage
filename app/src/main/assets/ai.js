@@ -57,8 +57,10 @@
 .aibar{display:flex;align-items:center;gap:8px}
 .aireset{width:32px;height:32px;border-radius:50%;flex:none;display:grid;place-items:center;color:#c3c8d1;background:none}
 .aireset:active{background:rgba(255,255,255,.08)}
-#aiinput{flex:1;min-width:0;height:40px;border-radius:999px;background:rgba(255,255,255,.08);border:.5px solid rgba(255,255,255,.11);padding:0 14px;font:inherit;font-size:14.5px;color:#f2f3f6;outline:0;-webkit-user-select:text;user-select:text}
+#aiinput{flex:1;min-width:0;height:40px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(140,146,158,.42);padding:0 14px;font:inherit;font-size:14.5px;color:#f2f3f6;outline:0;transition:border-color .35s ease,box-shadow .35s ease;-webkit-user-select:text;user-select:text}
 #aiinput::placeholder{color:#8f949e}
+#aichat.ai-key-on #aiinput{animation:aiKeyFade 2.8s ease-in-out infinite}
+@keyframes aiKeyFade{0%,100%{border-color:rgba(86,220,140,.38);box-shadow:0 0 0 1px rgba(86,220,140,.06),0 0 8px rgba(86,220,140,.08)}50%{border-color:rgba(104,235,156,.78);box-shadow:0 0 0 1px rgba(104,235,156,.14),0 0 13px rgba(104,235,156,.18)}}
 #aisend{width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;background:#c6cfdc;color:#15171b;margin-bottom:8px;box-shadow:0 6px 16px rgba(0,0,0,.45);transition:filter .15s,opacity .15s}
 #aisend:active{filter:brightness(1.12)}
 #aisend:disabled{opacity:.45}
@@ -74,14 +76,13 @@
 .aimsg .aicode code{font:12.5px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:pre}
 .aimsg .aiic{padding:1px 4px;border-radius:5px;background:rgba(0,0,0,.32);font:12.5px/1.3 ui-monospace,Menlo,Consolas,monospace}
 .aikeysetup{flex:none;margin:0 12px 8px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.06);border:.5px solid rgba(255,255,255,.1)}
-.aikeysetup [hidden]{display:none}
+.aikeysetup[hidden],.aikeysetup [hidden]{display:none}
 .aikeyhead{font-size:13px;font-weight:600;color:#f2f3f6}
 .aikeyhint{font-size:12px;line-height:1.35;color:#b6bcc7;margin-top:3px}
 .aikeyrow{display:flex;align-items:center;gap:6px;margin-top:8px}
 .aikeyrow input{flex:1;min-width:0;height:36px;border-radius:10px;background:rgba(0,0,0,.35);border:.5px solid rgba(255,255,255,.14);padding:0 10px;font:inherit;font-size:13.5px;color:#f2f3f6;outline:0;-webkit-user-select:text;user-select:text}
 .aikeybtn{flex:none;height:36px;padding:0 12px;border-radius:10px;background:#eceef2;color:#16181c;font-size:13px;font-weight:600}
 .aikeybtn.ghost{background:rgba(255,255,255,.12);color:#e6e9ee}
-.aikeysaved{font-size:13px;color:#e6e9ee;flex:1;min-width:0}
 .aikeyerr{font-size:12px;color:#ff8f86;margin-top:6px}
 .aimsg.ainokey{background:rgba(139,92,246,.16);border:.5px solid rgba(139,92,246,.4);color:#e7e3ff}
 `;
@@ -125,10 +126,8 @@
         '</div>' +
       '</div>' +
       '<div id="aikeyset" hidden>' +
-        '<div class="aikeyrow" style="margin-top:0">' +
-          '<span class="aikeysaved">Groq API key saved on this device</span>' +
-          '<button class="aikeybtn ghost" id="aikeychange" type="button">Change</button>' +
-          '<button class="aikeybtn ghost" id="aikeyclear" type="button">Clear</button>' +
+        '<div class="aikeyrow" style="margin-top:8px">' +
+          '<button class="aikeybtn ghost" id="aikeyclear" type="button">Clear key</button>' +
         '</div>' +
       '</div>' +
       '<div class="aikeyerr" id="aikeyerr" hidden></div>' +
@@ -162,6 +161,7 @@
   const sendBtn = card.querySelector('#aisend');
   const keysRow = card.querySelector('#aikeys');
   const tabs = card.querySelectorAll('.aitab');
+  const keySetup = card.querySelector('#aikeysetup');
   const keyInput = card.querySelector('#aikeyinput');
   const keyEmpty = card.querySelector('#aikeyempty');
   const keySet = card.querySelector('#aikeyset');
@@ -193,12 +193,15 @@
 
   function updateKeyUI() {
     const editing = !A.hasKey || A.keyEditing;
-    keyEmpty.hidden = !editing;
-    keySet.hidden = editing;
+    keySetup.hidden = !editing;
+    keyEmpty.hidden = false;
+    keySet.hidden = !(A.hasKey && A.keyEditing);
+    card.classList.toggle('ai-key-on', A.hasKey);
     keyHead.textContent = A.hasKey ? 'Change Groq API key' : 'Groq API key';
     keyHint.textContent = A.hasKey
       ? 'Enter a new Groq API key. It is saved only on this device.'
       : 'To use AI Chat and Math Solver, add your own Groq API key. It is saved only on this device.';
+    keyInput.placeholder = A.hasKey ? 'Paste a new Groq API key' : 'Paste your Groq API key';
     keyErr.hidden = !A.keyError;
     keyErr.textContent = A.keyError || '';
   }
@@ -588,7 +591,11 @@
     A.busy[mode] = false;
     if (res.status === -2 || res.status === 401 || res.status === 403) {
       refreshKeyState();
-      if (res.status === 401 || res.status === 403) showKeyError('Groq did not accept this key. Check it or save a new key.');
+      if (res.status === 401 || res.status === 403) {
+        A.keyEditing = true;
+        showKeyError('Groq did not accept this key. Check it or save a new key.');
+        updateKeyUI();
+      }
     }
     updateSend();
     render();
@@ -662,7 +669,6 @@
     if (b.dataset.aiact === 'close') { close(); return; }
     if (b.dataset.mode) { setMode(b.dataset.mode); return; }
     if (b.id === 'aikeysave') { saveKey(); return; }
-    if (b.id === 'aikeychange') { startKeyChange(); return; }
     if (b.id === 'aikeyclear') { clearKey(); return; }
     if (b.id === 'aisend') { send(); return; }
     if (b.classList.contains('aireset')) {
@@ -687,6 +693,21 @@
       send();
     }
   });
+
+  /* hold the text box to change or clear a saved key */
+  let keyHold = 0;
+  function cancelKeyHold() { clearTimeout(keyHold); keyHold = 0; }
+  input.addEventListener('pointerdown', function () {
+    if (!A.hasKey || A.keyEditing) return;
+    cancelKeyHold();
+    keyHold = setTimeout(function () {
+      keyHold = 0;
+      startKeyChange();
+    }, 550);
+  });
+  input.addEventListener('pointerup', cancelKeyHold);
+  input.addEventListener('pointercancel', cancelKeyHold);
+  input.addEventListener('pointermove', cancelKeyHold);
   keyInput.addEventListener('keydown', function (e) {
     if (e.key === 'Enter') {
       e.preventDefault();
