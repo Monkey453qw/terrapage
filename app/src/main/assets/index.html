@@ -222,7 +222,7 @@ try{const t=TPStore.sanitizeSettings(JSON.parse(TPStore.read('deskS','null')));f
 let zoomLock=false;
 try{const v=TPStore.sanitizeView(JSON.parse(TPStore.read('deskView','null')));view={x:v.x,y:v.y,z:v.z};zoomLock=v.lock}catch(e){}
 let svT;function saveView(){clearTimeout(svT);svT=setTimeout(()=>{TPStore.write('deskView',JSON.stringify({x:view.x,y:view.y,z:view.z,lock:zoomLock}))},300)}
-(function(){const w=$('#savewarn');if(!w)return;TPStore.setUI(()=>{w.hidden=false},()=>{w.hidden=true});const rb=$('#savewarnretry');if(rb)rb.onclick=()=>{TPStore.flush()};setInterval(()=>{if(TPStore.pendingKeys().length)TPStore.flush()},8000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&TPStore.pendingKeys().length)TPStore.flush()});})();
+(function(){const w=$('#savewarn');if(!w)return;TPStore.setUI(()=>{w.hidden=false},()=>{w.hidden=true});const retry=()=>{const had=TPStore.pendingKeys();TPStore.flush();if(!TPStore.pendingKeys().length&&had.some(k=>k.indexOf('deskv1')===0))saveNow(true)};const rb=$('#savewarnretry');if(rb)rb.onclick=retry;setInterval(()=>{if(TPStore.pendingKeys().length)retry()},8000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&TPStore.pendingKeys().length)retry()});})();
 const FONT='26px system-ui,sans-serif',col=c=>c==='ink'?COLORS[0]:c;
 const IC={pen:'<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 01 3 3L8 19l-4 1z"/><path d="M14.5 6.5l3 3"/>',
 mark:'<path d="M14.5 4.5l5 5L10 19H5v-5z"/><path d="M12 7l5 5"/><path d="M4 21.5h8"/>',
@@ -248,6 +248,20 @@ const toW=(x,y)=>[(x-view.x)/view.z,(y-view.y)/view.z];
 function bounds(l){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const it of l){if(it.t==='x'){cx.font=FONT;const w=cx.measureText(it.s).width;x0=Math.min(x0,it.x);x1=Math.max(x1,it.x+w);y0=Math.min(y0,it.y-26);y1=Math.max(y1,it.y+7)}else{const h=it.w/2;for(let i=0;i<it.p.length;i+=2){x0=Math.min(x0,it.p[i]-h);x1=Math.max(x1,it.p[i]+h);y0=Math.min(y0,it.p[i+1]-h);y1=Math.max(y1,it.p[i+1]+h)}}}return{x0,y0,x1,y1}}
 const bCache=new WeakMap();
 function itemBounds(it){let b=bCache.get(it);if(!b){b=bounds([it]);bCache.set(it,b)}return b}
+const CELL=512;
+let grid={arr:null,map:new Map(),big:[],order:null};
+function buildGrid(){const map=new Map(),big=[],order=new Map();
+ items.forEach((it,idx)=>{order.set(it,idx);const b=itemBounds(it),c0=Math.floor(b.x0/CELL),c1=Math.floor(b.x1/CELL),r0=Math.floor(b.y0/CELL),r1=Math.floor(b.y1/CELL);
+  if((c1-c0+1)*(r1-r0+1)>64){big.push(it);return}
+  for(let cy=r0;cy<=r1;cy++)for(let cx=c0;cx<=c1;cx++){const k=cx+','+cy;let a=map.get(k);if(!a){a=[];map.set(k,a)}a.push(it)}});
+ grid={arr:items,map,big,order}}
+/* Returns items whose grid cells touch the viewport, in original draw order. */
+function gridItems(x0,y0,x1,y1){if(grid.arr!==items)buildGrid();const out=[],seen=new Set();
+ for(const it of grid.big)if(!seen.has(it)){seen.add(it);out.push(it)}
+ const c0=Math.floor(x0/CELL),c1=Math.floor(x1/CELL),r0=Math.floor(y0/CELL),r1=Math.floor(y1/CELL);
+ if((c1-c0+1)*(r1-r0+1)>256)for(const it of items){if(!seen.has(it)){seen.add(it);out.push(it)}}
+ else for(let cy=r0;cy<=r1;cy++)for(let cx=c0;cx<=c1;cx++){const a=grid.map.get(cx+','+cy);if(!a)continue;for(const it of a)if(!seen.has(it)){seen.add(it);out.push(it)}}
+ out.sort((a,b)=>grid.order.get(a)-grid.order.get(b));return out}
 function drawItem(it){
  if(it.t==='x'){cx.globalAlpha=1;cx.fillStyle=col(it.c);cx.font=FONT;cx.fillText(it.s,it.x,it.y);return}
  const p=it.p;cx.globalAlpha=it.a;cx.lineWidth=it.w;cx.lineCap=cx.lineJoin='round';cx.strokeStyle=col(it.c);
@@ -259,9 +273,13 @@ function draw(){
  cx.setTransform(dpr*view.z,0,0,dpr*view.z,view.x*dpr,view.y*dpr);
  const ds=drag&&sel.size,pad=4/view.z;
  const vx0=-view.x/view.z,vy0=-view.y/view.z,vx1=(W-view.x)/view.z,vy1=(H-view.y)/view.z;
- items.forEach(it=>{const moving=ds&&sel.has(it),ox=moving?drag.dx:0,oy=moving?drag.dy:0,b=itemBounds(it);
+ const drawn=new Set();
+ gridItems(vx0-pad,vy0-pad,vx1+pad,vy1+pad).forEach(it=>{const moving=ds&&sel.has(it),ox=moving?drag.dx:0,oy=moving?drag.dy:0,b=itemBounds(it);
   if(b.x1+ox<vx0-pad||b.x0+ox>vx1+pad||b.y1+oy<vy0-pad||b.y0+oy>vy1+pad)return;
-  if(moving){cx.save();cx.translate(drag.dx,drag.dy);drawItem(it);cx.restore()}else drawItem(it)});
+  drawn.add(it);if(moving){cx.save();cx.translate(drag.dx,drag.dy);drawItem(it);cx.restore()}else drawItem(it)});
+ if(ds)for(const it of sel){if(drawn.has(it))continue;const b=itemBounds(it),ox=drag.dx,oy=drag.dy;
+  if(b.x1+ox<vx0-pad||b.x0+ox>vx1+pad||b.y1+oy<vy0-pad||b.y0+oy>vy1+pad)continue;
+  cx.save();cx.translate(ox,oy);drawItem(it);cx.restore()}
  if(cur)drawItem(cur);cx.globalAlpha=1;
  if(sel.size&&selB){const o=drag||{dx:0,dy:0},pd=10/view.z;cx.save();cx.strokeStyle='#8B5CF6';cx.lineWidth=1.5/view.z;cx.setLineDash([6/view.z,5/view.z]);cx.fillStyle='rgba(139,92,246,.08)';cx.beginPath();
   const bx=selB.x0+o.dx-pd,by=selB.y0+o.dy-pd,bw=selB.x1-selB.x0+2*pd,bh=selB.y1-selB.y0+2*pd;cx.roundRect?cx.roundRect(bx,by,bw,bh,8/view.z):cx.rect(bx,by,bw,bh);cx.fill();cx.stroke();cx.restore()}
@@ -271,7 +289,7 @@ function draw(){
  if(show){const z=view.z,mx=(selB.x0+selB.x1)/2*z+view.x,top=selB.y0*z+view.y-66,btm=selB.y1*z+view.y+24;bar.style.left=clamp(mx,140,W-140)+'px';bar.style.top=(top<8?btm:top)+'px'}
  $('#zp').textContent=Math.round(view.z*100)+'%';bUndo.disabled=!hist.length;bRedo.disabled=!fut.length;saveView()}
 let saveT=0,savePending=false;
-function saveNow(){if(saveT){clearTimeout(saveT);saveT=0}if(!savePending)return;savePending=false;TPStore.write('deskv1',JSON.stringify(items))}
+function saveNow(force){if(saveT){clearTimeout(saveT);saveT=0}if(!savePending&&!force)return;savePending=false;TPStore.saveItems(items)}
 function save(){savePending=true;if(!saveT)saveT=setTimeout(saveNow,180)}
 function commit(n){items=TPStore.history.push(hist,fut,items,n);draw();save()}
 function setSel(s){sel=s;selB=s.size?bounds([...s]):null;draw()}

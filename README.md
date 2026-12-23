@@ -137,12 +137,14 @@ app/src/main/java/...            WebView shell, PNG saving, share intent, AI bri
 tools/make_mipmaps.sh            rebuilds launcher icons from one source image
 ```
 
-- **Rendering.** The canvas culls off-screen items and draws only what is in
-  view, with the document transform applied to the context. Strokes are stored
-  once in world coordinates and never re-sampled.
+- **Rendering.** The canvas uses a spatial grid and draws only items whose
+  grid cells touch the viewport, in original draw order, with the document
+  transform applied to the context. Strokes are stored once in world
+  coordinates and never re-sampled.
 - **State.** Pages and tool settings live in `localStorage`, so a restart
-  restores exactly what was open. Page saves are batched after strokes settle
-  and flushed when the app goes to the background.
+  restores exactly what was open. Page saves are batched after strokes settle,
+  stored in chunks so only the changed chunk is rewritten, and flushed when the
+  app goes to the background.
 - **Google Lens card.** A native second WebView is placed over the left card
   area. It uploads the selected crop to Google Lens, keeps the cookies from the
   redirect, and opens the real results page with a mobile Chrome user agent. The

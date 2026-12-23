@@ -230,6 +230,48 @@ test('drawing undo and redo history works with a 10 step limit', function () {
   assert.strictEqual(fut.length, 0);
 });
 
+test('chunked document storage saves only changed chunks and reloads', function () {
+  resetStorage();
+  const stroke = n => ({ t: 's', p: [n, n, n + 1, n + 1], c: '#f5f5f7', w: 4, a: 1 });
+  const initial = [];
+  for (let i = 0; i < 85; i++) initial.push(stroke(i));
+  data.deskv1 = JSON.stringify(initial);
+  let loaded = TPStore.loadItems();
+  assert.strictEqual(loaded.length, 85);
+
+  const origSet = global.localStorage.setItem;
+  const writes = [];
+  global.localStorage.setItem = function (k, v) { writes.push(k); origSet.call(this, k, v); };
+  try {
+    assert.strictEqual(TPStore.saveItems(loaded), true);
+    assert.strictEqual(data.deskv1, undefined, 'legacy snapshot should be removed after migration');
+    const chunkKeys = () => Object.keys(data).filter(k => k.indexOf('deskv1.c.') === 0);
+    assert.strictEqual(chunkKeys().length, 2);
+
+    writes.length = 0;
+    const appended = loaded.concat([stroke(999)]);
+    assert.strictEqual(TPStore.saveItems(appended), true);
+    assert.strictEqual(writes.filter(k => k.indexOf('deskv1.c.') === 0).length, 1, 'append should write one chunk');
+    assert.ok(!writes.includes('deskv1.m'), 'manifest should stay unchanged on append');
+
+    loaded = TPStore.loadItems();
+    assert.strictEqual(loaded.length, 86);
+
+    writes.length = 0;
+    const edited = loaded.slice();
+    edited[3] = Object.assign({}, loaded[3]);
+    assert.strictEqual(TPStore.saveItems(edited), true);
+    assert.strictEqual(writes.filter(k => k.indexOf('deskv1.c.') === 0).length, 1, 'one edited item should write one chunk');
+
+    assert.strictEqual(TPStore.saveItems(loaded.slice(80)), true);
+    assert.strictEqual(TPStore.loadItems().length, 6);
+    assert.strictEqual(TPStore.saveItems(loaded), true, 'restoring items from a removed chunk should work');
+    assert.strictEqual(TPStore.loadItems().length, 86);
+  } finally {
+    global.localStorage.setItem = origSet;
+  }
+});
+
 let failed = 0;
 for (const t of tests) {
   try {

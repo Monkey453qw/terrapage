@@ -411,7 +411,7 @@ inside=function(it,p){
 document.querySelectorAll('[data-ic]').forEach(b=>b.innerHTML=svg(b.dataset.ic));
 const KT={pen:'Pen (P)',mark:'Highlighter (H)',erase:'Eraser (E)',sel:'Select (V)'};
 document.querySelectorAll('[aria-label]').forEach(b=>{b.title=KT[b.dataset.tool]||b.getAttribute('aria-label')});
-try{items=TPStore.sanitizeItems(JSON.parse(TPStore.read('deskv1','[]')))}catch(e){items=[]}
+try{items=TPStore.loadItems()}catch(e){items=[]}
 buildPops();addEventListener('resize',fit);fit();if(items.length&&!contentVisible())revealContent();showCalc();fillUnits();sync();
 $('#calc').style.cssText+=`left:${Math.max(12,W-340)}px;top:64px`;
 /* a quick tap makes a stroke with one point, and canvas does not stroke a zero-length path, so draw it as a dot */

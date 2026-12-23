@@ -97,6 +97,131 @@
     }
   }
 
+  function remove(key) {
+    const s = storage();
+    if (!s) return false;
+    try {
+      s.removeItem(key);
+      delete PENDING[key];
+      if (pendingEmpty()) warning = false;
+      notify();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /* ---------- chunked document storage ---------- */
+  const DOC_KEY = 'deskv1';
+  const MANIFEST_KEY = 'deskv1.m';
+  const CHUNK_PREFIX = 'deskv1.c.';
+  const CHUNK_MAX = 80;
+  let docChunks = new Map();
+  let itemChunk = new WeakMap();
+  let nextChunkId = 1;
+  let lastIdsJson = '';
+
+  function loadItems() {
+    docChunks = new Map();
+    itemChunk = new WeakMap();
+    nextChunkId = 1;
+    lastIdsJson = '';
+    const mText = read(MANIFEST_KEY, null);
+    if (mText != null) {
+      let ids = null;
+      try {
+        const m = JSON.parse(mText);
+        if (isObj(m) && Array.isArray(m.ids)) ids = m.ids;
+      } catch (e) {
+        ids = null;
+      }
+      if (ids) {
+        const all = [];
+        const kept = [];
+        for (const id of ids) {
+          if (!isInt(id) || id < 1) continue;
+          const cText = read(CHUNK_PREFIX + id, null);
+          if (cText == null) continue;
+          let arr = null;
+          try { arr = sanitizeItems(JSON.parse(cText)); } catch (e) { arr = null; }
+          if (!arr || !arr.length) continue;
+          docChunks.set(id, { items: arr, json: JSON.stringify(arr) });
+          kept.push(id);
+          if (id >= nextChunkId) nextChunkId = id + 1;
+          for (const it of arr) {
+            itemChunk.set(it, id);
+            all.push(it);
+          }
+        }
+        lastIdsJson = JSON.stringify(kept);
+        return all.slice(0, 5000);
+      }
+    }
+    try {
+      return sanitizeItems(JSON.parse(read(DOC_KEY, '[]')));
+    } catch (e) {
+      return [];
+    }
+  }
+
+  /* Saves only chunks whose items changed. Unchanged chunks keep their stored JSON. */
+  function saveItems(items) {
+    if (!Array.isArray(items)) return false;
+    const oldChunks = docChunks;
+    const groups = [];
+    const usedOld = new Set();
+    for (const it of items) {
+      const oldId = itemChunk.get(it);
+      let g = groups.length ? groups[groups.length - 1] : null;
+      if (oldId != null && oldChunks.has(oldId) && !usedOld.has(oldId)) {
+        if (!g || g.id !== oldId) {
+          g = { id: oldId, items: [] };
+          groups.push(g);
+        }
+        usedOld.add(oldId);
+        g.items.push(it);
+      } else {
+        if (!g || g.items.length >= CHUNK_MAX) {
+          g = { id: nextChunkId++, items: [] };
+          groups.push(g);
+        }
+        g.items.push(it);
+      }
+    }
+    let allOk = true;
+    const newChunks = new Map();
+    for (const g of groups) {
+      const old = oldChunks.get(g.id);
+      let json = old ? old.json : null;
+      let same = !!old && old.items.length === g.items.length;
+      if (same) {
+        for (let i = 0; i < g.items.length; i++) {
+          if (old.items[i] !== g.items[i]) { same = false; break; }
+        }
+      }
+      if (!same) {
+        json = JSON.stringify(g.items);
+        if (!write(CHUNK_PREFIX + g.id, json)) allOk = false;
+      }
+      newChunks.set(g.id, { items: g.items.slice(), json: json });
+      for (const it of g.items) itemChunk.set(it, g.id);
+    }
+    const ids = groups.map(g => g.id);
+    const idsJson = JSON.stringify(ids);
+    const pendingChunk = pendingKeys().some(k => k.indexOf(CHUNK_PREFIX) === 0);
+    if (idsJson !== lastIdsJson && allOk && !pendingChunk) {
+      if (write(MANIFEST_KEY, JSON.stringify({ v: 1, ids: ids }))) lastIdsJson = idsJson;
+      else allOk = false;
+    }
+    docChunks = newChunks;
+    if (allOk) {
+      for (const id of oldChunks.keys()) if (!newChunks.has(id)) remove(CHUNK_PREFIX + id);
+      remove(DOC_KEY);
+      return true;
+    }
+    return false;
+  }
+
   /* ---------- validation helpers ---------- */
   const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
   const isNum = v => typeof v === 'number' && Number.isFinite(v);
@@ -271,6 +396,9 @@
     isWarning: isWarning,
     setUI: setUI,
     read: read,
+    remove: remove,
+    loadItems: loadItems,
+    saveItems: saveItems,
     sanitizeSettings: sanitizeSettings,
     sanitizeView: sanitizeView,
     sanitizeDock: sanitizeDock,
