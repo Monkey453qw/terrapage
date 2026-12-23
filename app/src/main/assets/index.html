@@ -332,6 +332,11 @@ function up(e){
  if(!pts.size)dock.classList.remove('away');draw()}
 cv.onpointerup=cv.onpointercancel=up;
 function zoomAt(k,x=W/2,y=H/2){if(zoomLock)return;const z=clamp(view.z*k,.15,6),r=z/view.z;view.x=x-(x-view.x)*r;view.y=y-(y-view.y)*r;view.z=z;draw()}
+function viewport(){return{x0:-view.x/view.z,y0:-view.y/view.z,x1:(W-view.x)/view.z,y1:(H-view.y)/view.z}}
+function contentVisible(){const v=viewport();for(const it of items){const b=itemBounds(it);if(b.x1>=v.x0&&b.x0<=v.x1&&b.y1>=v.y0&&b.y0<=v.y1)return true}return false}
+function contentBounds(){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const it of items){const b=itemBounds(it);x0=Math.min(x0,b.x0);x1=Math.max(x1,b.x1);y0=Math.min(y0,b.y0);y1=Math.max(y1,b.y1)}return{x0,y0,x1,y1}}
+function revealContent(){if(!items.length)return;const b=contentBounds();view.x=W/2-((b.x0+b.x1)/2)*view.z;view.y=H/2-((b.y0+b.y1)/2)*view.z;draw()}
+function resetZoom(){if(zoomLock)return;const r=1/view.z,x=W/2,y=H/2;view.x=x-(x-view.x)*r;view.y=y-(y-view.y)*r;view.z=1;if(items.length&&!contentVisible())revealContent();else draw()}
 cv.addEventListener('wheel',e=>{e.preventDefault();const q=P(e);if((e.ctrlKey||e.metaKey)&&!zoomLock)zoomAt(Math.exp(-e.deltaY*.01),...q);else{view.x-=e.deltaX;view.y-=e.deltaY;draw()}},{passive:false});
 /* after pause/reopen: cancel half-finished input, then refit bounds on resume */
 function cancelInput(){

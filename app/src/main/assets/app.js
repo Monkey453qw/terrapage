@@ -96,7 +96,7 @@ document.addEventListener('click',e=>{
  const a=d.act;
  if(a==='undo')undo();if(a==='redo')redo();
  if(a==='calc')toggle('calc');if(a==='conv'){if($('#calc').hidden)toggle('calc');setCalcTab('conv')}
- if(a==='zi')zoomAt(1.25);if(a==='zo')zoomAt(.8);if(a==='z1'){if(!zoomLock)view={...view,x:0,y:0,z:1};draw()}
+ if(a==='zi')zoomAt(1.25);if(a==='zo')zoomAt(.8);if(a==='z1')resetZoom()
  if(a==='zlock'){zoomLock=!zoomLock;saveView();sync();toast(zoomLock?'Zoom locked':'Zoom unlocked')}
  if(a==='del')delSel();if(a==='dup')dupSel();if(a==='askai')askSelectionAI();
  if(a==='clear'){closePops();if(!items.length)toast('Canvas is already empty');else{commit([]);setSel(new Set());toast('Canvas cleared','Undo',undo)}}
@@ -412,7 +412,7 @@ document.querySelectorAll('[data-ic]').forEach(b=>b.innerHTML=svg(b.dataset.ic))
 const KT={pen:'Pen (P)',mark:'Highlighter (H)',erase:'Eraser (E)',sel:'Select (V)'};
 document.querySelectorAll('[aria-label]').forEach(b=>{b.title=KT[b.dataset.tool]||b.getAttribute('aria-label')});
 try{items=TPStore.sanitizeItems(JSON.parse(TPStore.read('deskv1','[]')))}catch(e){items=[]}
-buildPops();addEventListener('resize',fit);fit();showCalc();fillUnits();sync();
+buildPops();addEventListener('resize',fit);fit();if(items.length&&!contentVisible())revealContent();showCalc();fillUnits();sync();
 $('#calc').style.cssText+=`left:${Math.max(12,W-340)}px;top:64px`;
 /* a quick tap makes a stroke with one point, and canvas does not stroke a zero-length path, so draw it as a dot */
 const drawStroke=drawItem;
