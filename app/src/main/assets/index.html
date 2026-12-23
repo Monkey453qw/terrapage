@@ -246,6 +246,8 @@ function fit(){dpr=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientH
 const P=e=>[e.clientX-R.left,e.clientY-R.top];
 const toW=(x,y)=>[(x-view.x)/view.z,(y-view.y)/view.z];
 function bounds(l){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const it of l){if(it.t==='x'){cx.font=FONT;const w=cx.measureText(it.s).width;x0=Math.min(x0,it.x);x1=Math.max(x1,it.x+w);y0=Math.min(y0,it.y-26);y1=Math.max(y1,it.y+7)}else{const h=it.w/2;for(let i=0;i<it.p.length;i+=2){x0=Math.min(x0,it.p[i]-h);x1=Math.max(x1,it.p[i]+h);y0=Math.min(y0,it.p[i+1]-h);y1=Math.max(y1,it.p[i+1]+h)}}}return{x0,y0,x1,y1}}
+const bCache=new WeakMap();
+function itemBounds(it){let b=bCache.get(it);if(!b){b=bounds([it]);bCache.set(it,b)}return b}
 function drawItem(it){
  if(it.t==='x'){cx.globalAlpha=1;cx.fillStyle=col(it.c);cx.font=FONT;cx.fillText(it.s,it.x,it.y);return}
  const p=it.p;cx.globalAlpha=it.a;cx.lineWidth=it.w;cx.lineCap=cx.lineJoin='round';cx.strokeStyle=col(it.c);
@@ -255,8 +257,11 @@ function drawItem(it){
 function draw(){
  cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,W,H);
  cx.setTransform(dpr*view.z,0,0,dpr*view.z,view.x*dpr,view.y*dpr);
- const ds=drag&&sel.size;
- items.forEach(it=>{if(ds&&sel.has(it)){cx.save();cx.translate(drag.dx,drag.dy);drawItem(it);cx.restore()}else drawItem(it)});
+ const ds=drag&&sel.size,pad=4/view.z;
+ const vx0=-view.x/view.z,vy0=-view.y/view.z,vx1=(W-view.x)/view.z,vy1=(H-view.y)/view.z;
+ items.forEach(it=>{const moving=ds&&sel.has(it),ox=moving?drag.dx:0,oy=moving?drag.dy:0,b=itemBounds(it);
+  if(b.x1+ox<vx0-pad||b.x0+ox>vx1+pad||b.y1+oy<vy0-pad||b.y0+oy>vy1+pad)return;
+  if(moving){cx.save();cx.translate(drag.dx,drag.dy);drawItem(it);cx.restore()}else drawItem(it)});
  if(cur)drawItem(cur);cx.globalAlpha=1;
  if(sel.size&&selB){const o=drag||{dx:0,dy:0},pd=10/view.z;cx.save();cx.strokeStyle='#8B5CF6';cx.lineWidth=1.5/view.z;cx.setLineDash([6/view.z,5/view.z]);cx.fillStyle='rgba(139,92,246,.08)';cx.beginPath();
   const bx=selB.x0+o.dx-pd,by=selB.y0+o.dy-pd,bw=selB.x1-selB.x0+2*pd,bh=selB.y1-selB.y0+2*pd;cx.roundRect?cx.roundRect(bx,by,bw,bh,8/view.z):cx.rect(bx,by,bw,bh);cx.fill();cx.stroke();cx.restore()}
@@ -265,7 +270,9 @@ function draw(){
  const bar=$('#selbar'),show=sel.size&&selB&&!drag&&!pinch&&!lassoPts;bar.classList.toggle('show',!!show);
  if(show){const z=view.z,mx=(selB.x0+selB.x1)/2*z+view.x,top=selB.y0*z+view.y-66,btm=selB.y1*z+view.y+24;bar.style.left=clamp(mx,140,W-140)+'px';bar.style.top=(top<8?btm:top)+'px'}
  $('#zp').textContent=Math.round(view.z*100)+'%';bUndo.disabled=!hist.length;bRedo.disabled=!fut.length;saveView()}
-function save(){TPStore.write('deskv1',JSON.stringify(items))}
+let saveT=0,savePending=false;
+function saveNow(){if(saveT){clearTimeout(saveT);saveT=0}if(!savePending)return;savePending=false;TPStore.write('deskv1',JSON.stringify(items))}
+function save(){savePending=true;if(!saveT)saveT=setTimeout(saveNow,180)}
 function commit(n){items=TPStore.history.push(hist,fut,items,n);draw();save()}
 function setSel(s){sel=s;selB=s.size?bounds([...s]):null;draw()}
 const mv=(it,dx,dy)=>it.t==='x'?{...it,x:it.x+dx,y:it.y+dy}:{...it,p:it.p.map((v,i)=>+(v+(i%2?dy:dx)).toFixed(1))};
@@ -278,7 +285,7 @@ function finishLasso(p){
  draw()}
 /* eraser */
 function segD(px,py,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;let t=l?((px-ax)*dx+(py-ay)*dy)/l:0;t=clamp(t,0,1);return Math.hypot(px-ax-t*dx,py-ay-t*dy)}
-function touches(it,x,y,r){if(it.t==='x'){const b=bounds([it]);return x>b.x0-r&&x<b.x1+r&&y>b.y0-r&&y<b.y1+r}
+function touches(it,x,y,r){if(it.t==='x'){const b=itemBounds(it);return x>b.x0-r&&x<b.x1+r&&y>b.y0-r&&y<b.y1+r}
  const p=it.p,rr=r+it.w/2;if(p.length<4)return Math.hypot(p[0]-x,p[1]-y)<rr;
  for(let i=0;i<p.length-2;i+=2)if(segD(x,y,p[i],p[i+1],p[i+2],p[i+3])<rr)return true;return false}
 function densify(p,s){const o=[p[0],p[1]];for(let i=2;i<p.length;i+=2){const ax=p[i-2],ay=p[i-1],bx=p[i],by=p[i+1],n=Math.max(1,Math.ceil(Math.hypot(bx-ax,by-ay)/s));for(let k=1;k<=n;k++)o.push(ax+(bx-ax)*k/n,ay+(by-ay)*k/n)}return o}
@@ -329,10 +336,11 @@ cv.addEventListener('wheel',e=>{e.preventDefault();const q=P(e);if((e.ctrlKey||e
 /* after pause/reopen: cancel half-finished input, then refit bounds on resume */
 function cancelInput(){
  if(erasing){items=erasing;erasing=null}
- cur=null;pinch=null;pan=null;drag=null;lassoPts=null;erasing=null;pts.clear();draw()}
+ cur=null;pinch=null;pan=null;drag=null;lassoPts=null;erasing=null;pts.clear();draw();saveNow()}
 function resetInput(){cancelInput();fit();saveView();return true}
 window.__tpPause=cancelInput;window.__tpResume=resetInput;
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')cancelInput();else resetInput()});
+addEventListener('pagehide',()=>{if(savePending)saveNow()});
 </script>
 <script src="katex/katex.min.js"></script>
 <script src="omr.js"></script>

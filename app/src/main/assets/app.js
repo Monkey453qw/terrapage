@@ -403,7 +403,7 @@ cv.onpointerdown=e=>{
  downPlain(e)};
 /* lasso tests: check the whole stroke line, not just its stored points, so sparse fast strokes still get caught */
 inside=function(it,p){
- if(it.t==='x'){const b=bounds([it]);return pip((b.x0+b.x1)/2,(b.y0+b.y1)/2,p)}
+ if(it.t==='x'){const b=itemBounds(it);return pip((b.x0+b.x1)/2,(b.y0+b.y1)/2,p)}
  const q=densify(it.p,Math.max(3/view.z,1));let n=0,t=0;
  for(let i=0;i<q.length;i+=2){t++;if(pip(q[i],q[i+1],p))n++}
  return t>0&&n/t>=.5};

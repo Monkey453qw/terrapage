@@ -94,6 +94,17 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 view?.setBackgroundColor(Color.BLACK)
             }
+
+            /* The canvas is a local asset page. Keep every navigation inside it. */
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val u = request?.url?.toString() ?: return true
+                return !u.startsWith("file:///android_asset/")
+            }
+
+            @Suppress("DEPRECATION")
+            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                return url == null || !url.startsWith("file:///android_asset/")
+            }
         }
         web.addJavascriptInterface(Bridge(), "CanvasDesk")
         web.loadUrl("file:///android_asset/index.html")
@@ -613,6 +624,8 @@ class MainActivity : Activity() {
     private fun savePngAsync(dataUrl: String, name: String) {
         Thread {
             var message = "Saved to Pictures"
+            var pendingUri: Uri? = null
+            var outFile: File? = null
             try {
                 val comma = dataUrl.indexOf(',')
                 if (comma < 0) throw IllegalArgumentException("bad data")
@@ -628,20 +641,27 @@ class MainActivity : Activity() {
                     val uri = contentResolver.insert(
                         MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values
                     ) ?: throw IllegalStateException("no uri")
+                    pendingUri = uri
                     contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                         ?: throw IllegalStateException("no stream")
                     values.clear()
                     values.put(MediaStore.Images.Media.IS_PENDING, 0)
-                    contentResolver.update(uri, values, null, null)
+                    if (contentResolver.update(uri, values, null, null) <= 0) {
+                        throw IllegalStateException("publish failed")
+                    }
+                    pendingUri = null
                 } else {
                     val dir = File(getExternalFilesDir(null), "exports")
                     if (!dir.exists()) dir.mkdirs()
                     val file = File(dir, safe)
+                    outFile = file
                     FileOutputStream(file).use { it.write(bytes) }
                     message = "Opening share sheet"
                     ui.post { sharePng(file) }
                 }
             } catch (e: Throwable) {
+                pendingUri?.let { runCatching { contentResolver.delete(it, null, null) } }
+                outFile?.let { runCatching { it.delete() } }
                 message = "Could not save"
             }
             val m = message
