@@ -108,7 +108,7 @@ jobs:
           AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -q "package: name='app.terrapage' versionCode='[0-9]*' versionName='0.4'"
+          echo "$BADGING" | grep -q "package: name='app.terrapage' versionCode='[0-9]*' versionName='0.3'"
           if echo "$BADGING" | grep -q "application-debuggable"; then
             echo "APK must not be debuggable" >&2
             exit 1
@@ -128,40 +128,39 @@ jobs:
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
 
-      - name: Publish into the v0.4 release
+      - name: Publish into the v0.3 release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          TAG="v0.4"
+          TAG="v0.3"
           APK=app/build/outputs/apk/release/app-release.apk
           cp "$APK" terrapage-arm64-v8a.apk
-          NOTES_FILE="$RUNNER_TEMP/terrapage-v0.4-notes.md"
+          NOTES_FILE="$RUNNER_TEMP/terrapage-v0.3-notes.md"
           cat > "$NOTES_FILE" <<'EOF'
-          Native front-buffered Jetpack Ink canvas for true low-latency, pressure-sensitive smoothness — with TerraPage's exact single-scratchpad UI intact.
+          TerraPage v0.3 with a steadier toolbar, smoother strokes and a faster eraser.
 
-          **New in v0.4**
+          **Drawing fixes in this build**
 
-          - Native Jetpack Ink 1.0.0 rendering engine (`InProgressStrokesView` + front-buffered rendering) sitting behind the existing transparent WebView UI
-          - Hardware motion prediction (`androidx.input:input-motionprediction:1.0.1`) for ultra-responsive stylus tracking
-          - Stylus pressure sensitivity (optional toggle added inside the Pen popover, using TerraPage's existing toggle style)
-          - Highlighter-under-ink rendering pass so highlights never dim writing
-          - Coalesced historical stylus samples, zero-JS-latency touch routing for empty canvas, and automatic one-time migration from `localStorage`
-          - Keeps TerraPage's exact floating dock, popovers, zoom pill, calculator, converter, OMR answer sheet, AI Chat, and Google Lens card unchanged
+          - The toolbar stays on screen while the eraser is selected. It folds away only while you draw with pen or highlighter, and comes back as soon as you lift your finger or pen
+          - Strokes are drawn from a cached copy of the page plus the stroke in progress, so long notes no longer slow the pen down
+          - Only the finger or pen that started a stroke can add points. A palm resting on the screen no longer drags or bends the line, and the final lift point is kept
+          - Erasing now updates once per frame and fills in the gaps between touch samples, so a quick swipe does not skip ink
+          - Everything else is unchanged: pen, highlighter, the three eraser modes, scribble to erase, undo and redo, zoom, the calculator and converter, the OMR answer sheet, AI Chat, Google Lens and PNG export
 
           **Install**
 
           1. Download `terrapage-arm64-v8a.apk`
-          2. Install over v0.3 (same release signing key)
-          3. Needs Android 10 (API 29) or newer on a 64-bit ARM device
+          2. Install over the current v0.3 (same signing key)
+          3. Needs Android 7.0 or newer on a 64-bit ARM device
           EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "release $TAG already exists; replacing its APK only"
-            gh release edit "$TAG" --title "TerraPage v0.4" --notes-file "$NOTES_FILE"
+            gh release edit "$TAG" --title "TerraPage v0.3" --notes-file "$NOTES_FILE"
             gh release upload "$TAG" terrapage-arm64-v8a.apk --clobber
           else
             gh release create "$TAG" \
-              --title "TerraPage v0.4" \
+              --title "TerraPage v0.3" \
               --target "$GITHUB_SHA" \
               --latest \
               --notes-file "$NOTES_FILE"
