@@ -161,7 +161,7 @@
 
   // Report floating UI rects so touches outside them go directly to NativeInkView.
   const UI_SELECTORS = [
-    '#dock', '.pop.open', '#zoom', '#topbar',
+    '#dock', '.pop.open', '#cpop.open', '#zoom', '#topbar',
     '#calc:not([hidden])', '#aichat:not([hidden])',
     '#omr:not([hidden])', '#omrside.on',
     '#selbar.show', '#upop.open', '#toast.show',
@@ -186,6 +186,7 @@
   function scheduleRects() {
     if (!rectRaf) rectRaf = requestAnimationFrame(sendUiRects);
   }
+  window.__tpScheduleRects = scheduleRects;
 
   const mo = new MutationObserver(scheduleRects);
   mo.observe(document.getElementById('stage') || document.body, {

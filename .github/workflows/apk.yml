@@ -25,7 +25,7 @@ jobs:
       - name: JavaScript syntax checks and unit tests
         run: |
           set -euo pipefail
-          for f in app/src/main/assets/store.js app/src/main/assets/omr.js app/src/main/assets/app.js app/src/main/assets/ai.js app/src/main/assets/native_ink.js; do
+          for f in app/src/main/assets/store.js app/src/main/assets/omr.js app/src/main/assets/app.js app/src/main/assets/ai.js app/src/main/assets/native_ink.js app/src/main/assets/color_picker.js; do
             node --check "$f"
           done
           node tools/tests/run-tests.js

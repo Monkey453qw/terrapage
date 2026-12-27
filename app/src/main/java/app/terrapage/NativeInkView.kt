@@ -59,6 +59,14 @@ class NativeInkView(
     private var viewState = storage.loadView()
     private var penSeen = false
 
+    // Edge bands owned by Android's system bars / gesture navigation.
+    private var gestureLeft = 0
+    private var gestureTop = 0
+    private var gestureRight = 0
+    private var gestureBottom = 0
+    private var ignoringSystemGesture = false
+    private var strokeNearGestureEdge = false
+
     // Tool settings synced from TerraPage's existing JS popovers
     private var tool = "pen" // "pen" | "mark" | "erase" | "sel"
     private var penColor = "#f5f5f7"
@@ -130,6 +138,33 @@ class NativeInkView(
     // ---- Public API called from MainActivity bridge ----
 
     fun hasSavedCanvas(): Boolean = storage.hasSavedCanvas()
+
+    /**
+     * Reserves the screen edges used to reveal the system bars and to perform
+     * gesture-navigation swipes (home, back, recents). Touches starting there
+     * are handed to Android instead of starting an ink stroke.
+     */
+    fun setGestureBands(left: Int, top: Int, right: Int, bottom: Int) {
+        val d = resources.displayMetrics.density
+        val side = if (gestureNavigation()) (26f * d).roundToInt() else 0
+        gestureLeft = maxOf(left, side)
+        gestureRight = maxOf(right, side)
+        gestureTop = maxOf(top, (34f * d).roundToInt())
+        gestureBottom = maxOf(bottom, (48f * d).roundToInt())
+    }
+
+    private fun gestureNavigation(): Boolean {
+        val id = resources.getIdentifier("config_navBarInteractionMode", "integer", "android")
+        return id != 0 && resources.getInteger(id) == 2
+    }
+
+    private fun inGestureBand(sx: Float, sy: Float, margin: Float = 0f): Boolean {
+        val w = width
+        val h = height
+        return w <= 0 || h <= 0 ||
+            sx <= gestureLeft + margin || sx >= w - gestureRight - margin ||
+            sy <= gestureTop + margin || sy >= h - gestureBottom - margin
+    }
 
     fun importLegacyItems(json: String) {
         if (items.isNotEmpty()) return
@@ -350,6 +385,7 @@ class NativeInkView(
         pinching = false
         panning = false
         draggingSelection = false
+        strokeNearGestureEdge = false
         dragDelta = 0f to 0f
         if (lassoPoints.isNotEmpty()) {
             lassoPoints.clear()
@@ -367,6 +403,21 @@ class NativeInkView(
         val pointerId = event.getPointerId(pointerIndex)
         val toolType = event.getToolType(pointerIndex)
         val isStylus = toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER
+
+        if (action == MotionEvent.ACTION_DOWN) {
+            if (inGestureBand(event.x, event.y)) {
+                ignoringSystemGesture = true
+                cancelActiveInput()
+                return false
+            }
+            ignoringSystemGesture = false
+        } else if (ignoringSystemGesture) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                ignoringSystemGesture = false
+            }
+            return true
+        }
+
         if (isStylus) penSeen = true
 
         when (action) {
@@ -383,6 +434,12 @@ class NativeInkView(
             }
 
             MotionEvent.ACTION_POINTER_DOWN -> {
+                if (inGestureBand(event.getX(pointerIndex), event.getY(pointerIndex))) {
+                    ignoringSystemGesture = true
+                    cancelPrimaryForPinch()
+                    onDrawingActive(false)
+                    return true
+                }
                 if (event.pointerCount == 2 &&
                     event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER &&
                     event.getToolType(1) == MotionEvent.TOOL_TYPE_FINGER
@@ -440,9 +497,18 @@ class NativeInkView(
                 }
                 val sid = activeStrokeId
                 if (sid != null && activePointerId != MotionEvent.INVALID_POINTER_ID) {
+                    val idx = event.findPointerIndex(activePointerId)
+                    /* A quick edge-cutting flick from just outside the band is a system gesture, not ink. */
+                    if (idx >= 0 && strokeNearGestureEdge &&
+                        inGestureBand(event.getX(idx), event.getY(idx)) &&
+                        (pendingById[sid]?.samples?.size ?: 99) < 16
+                    ) {
+                        ignoringSystemGesture = true
+                        cancelActiveInput()
+                        return true
+                    }
                     predictor.record(event)
                     val predicted = predictor.predict()
-                    val idx = event.findPointerIndex(activePointerId)
                     if (idx >= 0) {
                         val pending = pendingById[sid]
                         if (pending != null) {
@@ -534,6 +600,7 @@ class NativeInkView(
         }
 
         // Drawing stroke with Jetpack Ink front-buffered rendering
+        strokeNearGestureEdge = inGestureBand(sx, sy, 20f * resources.displayMetrics.density)
         val isMark = tool == "mark"
         val kind = if (isMark) "mark" else "pen"
         val color = if (isMark) markColor else penColor

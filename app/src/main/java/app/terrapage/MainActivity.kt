@@ -21,6 +21,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -162,7 +163,48 @@ class MainActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
             ),
         )
+        val decor = window.decorView
+        decor.setOnApplyWindowInsetsListener { v, insets ->
+            applySystemGestureInsets(insets)
+            v.onApplyWindowInsets(insets)
+        }
+        decor.rootWindowInsets?.let { applySystemGestureInsets(it) }
         hideBars()
+    }
+
+    /** Keep system-bar / gesture-nav swipes from painting a stroke on the canvas. */
+    @Suppress("DEPRECATION")
+    private fun applySystemGestureInsets(insets: WindowInsets) {
+        var left = 0
+        var top = 0
+        var right = 0
+        var bottom = 0
+        var barTop = 0
+        var barBottom = 0
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val g = insets.getInsets(WindowInsets.Type.systemGestures())
+            val m = insets.getInsets(WindowInsets.Type.mandatorySystemGestures())
+            val b = insets.getInsets(WindowInsets.Type.systemBars())
+            left = maxOf(g.left, m.left)
+            top = maxOf(g.top, m.top)
+            right = maxOf(g.right, m.right)
+            bottom = maxOf(g.bottom, m.bottom)
+            barTop = b.top
+            barBottom = b.bottom
+        } else {
+            val g = insets.systemGestureInsets
+            val m = insets.mandatorySystemGestureInsets
+            val b = insets.systemWindowInsets
+            left = maxOf(g.left, m.left)
+            top = maxOf(g.top, m.top)
+            right = maxOf(g.right, m.right)
+            bottom = maxOf(g.bottom, m.bottom)
+            barTop = b.top
+            barBottom = b.bottom
+        }
+        inkView.setGestureBands(left, top + barTop, right, bottom + barBottom)
+        /* If the bars appeared mid-stroke, drop whatever ink was already laid down. */
+        if (barTop > 0 || barBottom > 0) inkView.cancelActiveInput()
     }
 
     /** Routes touches inside floating WebView UI / Lens card to them, and all empty-canvas touches straight to NativeInkView. */
