@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
-import android.graphics.RectF
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -18,10 +17,8 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.util.Base64
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -35,7 +32,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.DataOutputStream
 import java.io.File
@@ -46,9 +42,7 @@ import java.net.URL
 class MainActivity : Activity() {
 
     private lateinit var web: WebView
-    private lateinit var inkView: NativeInkView
     private val ui = Handler(Looper.getMainLooper())
-    @Volatile private var uiRects: List<RectF> = emptyList()
 
     /* Google Lens card: a second WebView over the left card area. */
     private var lensRoot: FrameLayout? = null
@@ -77,33 +71,8 @@ class MainActivity : Activity() {
         window.setBackgroundDrawable(ColorDrawable(Color.BLACK))
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        inkView = NativeInkView(
-            context = this,
-            storage = NativeInkStorage(this),
-            onStateChanged = { stateJson ->
-                ui.post {
-                    if (::web.isInitialized) {
-                        web.evaluateJavascript(
-                            "window.__nativeInkState&&window.__nativeInkState(${stateJson})",
-                            null,
-                        )
-                    }
-                }
-            },
-            onDrawingActive = { active ->
-                ui.post {
-                    if (::web.isInitialized) {
-                        web.evaluateJavascript(
-                            "window.__nativeInkActive&&window.__nativeInkActive($active)",
-                            null,
-                        )
-                    }
-                }
-            },
-        )
-
         web = WebView(this)
-        web.setBackgroundColor(Color.TRANSPARENT)
+        web.setBackgroundColor(Color.BLACK)
         web.setLayerType(View.LAYER_TYPE_HARDWARE, null)
         web.isVerticalScrollBarEnabled = false
         web.isHorizontalScrollBarEnabled = false
@@ -123,7 +92,7 @@ class MainActivity : Activity() {
 
         web.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
-                view?.setBackgroundColor(Color.TRANSPARENT)
+                view?.setBackgroundColor(Color.BLACK)
             }
 
             /* The canvas is a local asset page. Keep every navigation inside it. */
@@ -140,100 +109,23 @@ class MainActivity : Activity() {
         web.addJavascriptInterface(Bridge(), "CanvasDesk")
         web.loadUrl("file:///android_asset/index.html")
 
-        val root = TouchRouterFrameLayout(this)
-        root.addView(
-            inkView,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
-        )
+        val root = FrameLayout(this)
         root.addView(
             web,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
         )
         buildLensCard(root)
         setContentView(
             root,
             ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
         )
-        val decor = window.decorView
-        decor.setOnApplyWindowInsetsListener { v, insets ->
-            applySystemGestureInsets(insets)
-            v.onApplyWindowInsets(insets)
-        }
-        decor.rootWindowInsets?.let { applySystemGestureInsets(it) }
         hideBars()
-    }
-
-    /** Keep system-bar / gesture-nav swipes from painting a stroke on the canvas. */
-    @Suppress("DEPRECATION")
-    private fun applySystemGestureInsets(insets: WindowInsets) {
-        var left = 0
-        var top = 0
-        var right = 0
-        var bottom = 0
-        var barTop = 0
-        var barBottom = 0
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val g = insets.getInsets(WindowInsets.Type.systemGestures())
-            val m = insets.getInsets(WindowInsets.Type.mandatorySystemGestures())
-            val b = insets.getInsets(WindowInsets.Type.systemBars())
-            left = maxOf(g.left, m.left)
-            top = maxOf(g.top, m.top)
-            right = maxOf(g.right, m.right)
-            bottom = maxOf(g.bottom, m.bottom)
-            barTop = b.top
-            barBottom = b.bottom
-        } else {
-            val g = insets.systemGestureInsets
-            val m = insets.mandatorySystemGestureInsets
-            val b = insets.systemWindowInsets
-            left = maxOf(g.left, m.left)
-            top = maxOf(g.top, m.top)
-            right = maxOf(g.right, m.right)
-            bottom = maxOf(g.bottom, m.bottom)
-            barTop = b.top
-            barBottom = b.bottom
-        }
-        inkView.setGestureBands(left, top + barTop, right, bottom + barBottom)
-        /* If the bars appeared mid-stroke, drop whatever ink was already laid down. */
-        if (barTop > 0 || barBottom > 0) inkView.cancelActiveInput()
-    }
-
-    /** Routes touches inside floating WebView UI / Lens card to them, and all empty-canvas touches straight to NativeInkView. */
-    private inner class TouchRouterFrameLayout(context: Context) : FrameLayout(context) {
-        private var target: View? = null
-
-        override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-            if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
-                val x = ev.x
-                val y = ev.y
-                val lc = lensCard
-                target = when {
-                    lc != null && lc.visibility == View.VISIBLE &&
-                        x >= lc.left && x <= lc.right && y >= lc.top && y <= lc.bottom -> lc
-                    uiRects.any { it.contains(x, y) } -> web
-                    else -> inkView
-                }
-            }
-            val current = target
-            val handled = if (current === inkView) {
-                inkView.dispatchTouchEvent(ev)
-            } else {
-                super.dispatchTouchEvent(ev)
-            }
-            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
-                target = null
-            }
-            return handled
-        }
     }
 
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density + 0.5f).toInt()
@@ -595,7 +487,6 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         /* Stop half-done touch input when the app goes to the background. */
-        if (::inkView.isInitialized) inkView.cancelActiveInput()
         callPage("__tpPause")
     }
 
@@ -651,131 +542,6 @@ class MainActivity : Activity() {
     }
 
     inner class Bridge {
-        @JavascriptInterface
-        fun hasNativeInk(): Boolean = true
-
-        @JavascriptInterface
-        fun inkSetUiRects(json: String) {
-            val d = resources.displayMetrics.density
-            val parsed = runCatching {
-                val arr = JSONArray(json)
-                val out = ArrayList<RectF>(arr.length())
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val l = (o.optDouble("l", 0.0).toFloat()) * d
-                    val t = (o.optDouble("t", 0.0).toFloat()) * d
-                    val r = (o.optDouble("r", 0.0).toFloat()) * d
-                    val b = (o.optDouble("b", 0.0).toFloat()) * d
-                    if (r > l && b > t) out.add(RectF(l, t, r, b))
-                }
-                out
-            }.getOrElse { emptyList() }
-            uiRects = parsed
-        }
-
-        @JavascriptInterface
-        fun inkSetTool(tool: String) {
-            ui.post { inkView.setTool(tool) }
-        }
-
-        @JavascriptInterface
-        fun inkSetPen(color: String, width: Float, alpha: Float, pressure: Boolean) {
-            ui.post { inkView.setPen(color, width, alpha, pressure) }
-        }
-
-        @JavascriptInterface
-        fun inkSetMark(color: String, width: Float, alpha: Float) {
-            ui.post { inkView.setMark(color, width, alpha) }
-        }
-
-        @JavascriptInterface
-        fun inkSetErase(mode: String, width: Float, scribble: Boolean, sensitivity: Float) {
-            ui.post { inkView.setErase(mode, width, scribble, sensitivity) }
-        }
-
-        @JavascriptInterface
-        fun inkUndo() {
-            ui.post { inkView.undo() }
-        }
-
-        @JavascriptInterface
-        fun inkRedo() {
-            ui.post { inkView.redo() }
-        }
-
-        @JavascriptInterface
-        fun inkClear(): Boolean {
-            var cleared = false
-            val latch = java.util.concurrent.CountDownLatch(1)
-            ui.post {
-                cleared = inkView.clearCanvas()
-                latch.countDown()
-            }
-            runCatching { latch.await(1, java.util.concurrent.TimeUnit.SECONDS) }
-            return cleared
-        }
-
-        @JavascriptInterface
-        fun inkZoomBy(factor: Float) {
-            ui.post { inkView.zoomBy(factor) }
-        }
-
-        @JavascriptInterface
-        fun inkResetZoom() {
-            ui.post { inkView.resetZoom() }
-        }
-
-        @JavascriptInterface
-        fun inkSetZoomLock(locked: Boolean) {
-            ui.post { inkView.setZoomLock(locked) }
-        }
-
-        @JavascriptInterface
-        fun inkAddText(text: String, color: String) {
-            ui.post { inkView.addText(text, color) }
-        }
-
-        @JavascriptInterface
-        fun inkDeleteSel() {
-            ui.post { inkView.deleteSelection() }
-        }
-
-        @JavascriptInterface
-        fun inkDuplicateSel() {
-            ui.post { inkView.duplicateSelection() }
-        }
-
-        @JavascriptInterface
-        fun inkAskSelectionAI() {
-            ui.post {
-                val url = inkView.selectionJpegDataUrl()
-                if (url.isNotEmpty()) openLens(url)
-            }
-        }
-
-        @JavascriptInterface
-        fun inkExportPng(name: String) {
-            ui.post {
-                val bytes = inkView.renderViewportPngBytes()
-                if (bytes != null) {
-                    savePngBytesAsync(bytes, name)
-                } else {
-                    web.evaluateJavascript("window.exportDone&&exportDone(\"Could not save\")", null)
-                }
-            }
-        }
-
-        @JavascriptInterface
-        fun inkImportLegacy(json: String) {
-            ui.post { inkView.importLegacyItems(json) }
-        }
-
-        @JavascriptInterface
-        fun inkHasSavedCanvas(): Boolean = inkView.hasSavedCanvas()
-
-        @JavascriptInterface
-        fun inkGetState(): String = inkView.getStateJson()
-
         @JavascriptInterface
         fun savePng(dataUrl: String, name: String) {
             savePngAsync(dataUrl, name)
@@ -856,25 +622,14 @@ class MainActivity : Activity() {
     }
 
     private fun savePngAsync(dataUrl: String, name: String) {
-        val comma = dataUrl.indexOf(',')
-        if (comma < 0) {
-            ui.post { web.evaluateJavascript("window.exportDone&&exportDone(\"Could not save\")", null) }
-            return
-        }
-        val bytes = runCatching { Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT) }.getOrNull()
-        if (bytes == null) {
-            ui.post { web.evaluateJavascript("window.exportDone&&exportDone(\"Could not save\")", null) }
-            return
-        }
-        savePngBytesAsync(bytes, name)
-    }
-
-    private fun savePngBytesAsync(bytes: ByteArray, name: String) {
         Thread {
             var message = "Saved to Pictures"
             var pendingUri: Uri? = null
             var outFile: File? = null
             try {
+                val comma = dataUrl.indexOf(',')
+                if (comma < 0) throw IllegalArgumentException("bad data")
+                val bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT)
                 val safe = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val values = ContentValues().apply {

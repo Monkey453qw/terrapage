@@ -9,7 +9,7 @@ if(!S.erase.sens)S.erase.sens=1.5;
 if(S.erase.mode==='scribble')S.erase.mode='pixel';
 const sens=()=>+S.erase.sens||1.5;
 function buildPops(){
- for(const t of['pen','mark'])$('#pop-'+t).innerHTML=`<div class="well"><svg viewBox="0 0 240 60" width="100%" height="60"><path d="M16 40C54 6 86 6 114 30s70 22 110-14" fill="none" stroke-linecap="round"/></svg></div><div class="lab"><span>Colour</span></div><div class="swatches">${SW}<button class="sw custom" data-cp="open" aria-label="Custom colour"></button></div><div class="lab"><span>Size</span><b data-v="w"></b></div>${RNG('w',t==='pen'?1:6,t==='pen'?24:48)}<div class="lab"><span>Opacity</span><b data-v="a"></b></div>${RNG('a',10,100,5)}`;
+ for(const t of['pen','mark'])$('#pop-'+t).innerHTML=`<div class="well"><svg viewBox="0 0 240 60" width="100%" height="60"><path d="M16 40C54 6 86 6 114 30s70 22 110-14" fill="none" stroke-linecap="round"/></svg></div><div class="lab"><span>Colour</span></div><div class="swatches">${SW}<label class="sw custom" aria-label="Custom colour"><input type="color" data-k="c"></label></div><div class="lab"><span>Size</span><b data-v="w"></b></div>${RNG('w',t==='pen'?1:6,t==='pen'?24:48)}<div class="lab"><span>Opacity</span><b data-v="a"></b></div>${RNG('a',10,100,5)}`;
  $('#pop-erase').innerHTML=`<div class="seg">${SEGS.map(([m,l])=>`<button data-em="${m}">${l}</button>`).join('')}</div><p class="desc"></p><div class="szrow"><div class="lab"><span>Size</span><b data-v="w"></b></div>${RNG('w',6,60)}</div><div class="srow"><span>Scribble to erase<br><small>Scrub to and fro over the same ink</small></span><button class="tgl" data-scribble aria-pressed="false" aria-label="Scribble to erase"><i></i></button></div><div class="sensrow"><div class="lab"><span>Sensitivity</span><b data-v="sens"></b></div>${RNG('sens',0.5,4,0.5)}<p class="desc">Low needs more passes, so writing stays safe.</p></div><button class="danger" data-act="clear">Clear canvas</button>`}
 function refreshPop(t){const el=$('#pop-'+t),s=S[t];
  el.querySelectorAll('input[type=range]').forEach(r=>{const k=r.dataset.k;
@@ -24,7 +24,7 @@ function refreshPop(t){const el=$('#pop-'+t),s=S[t];
  const cu=el.querySelector('.custom'),own=!COLORS.includes(s.c);cu.setAttribute('aria-pressed',own);own?cu.style.setProperty('--c',s.c):cu.style.removeProperty('--c');
  const pa=el.querySelector('path');pa.setAttribute('stroke',s.c);pa.setAttribute('stroke-width',Math.min(s.w,40));pa.setAttribute('opacity',s.a)}
 function saveS(){TPStore.write('deskS',JSON.stringify(S))}
-function closePops(){document.querySelectorAll('.pop.open').forEach(p=>p.classList.remove('open'));closeUpop();if(window.__cpClose)window.__cpClose()}
+function closePops(){document.querySelectorAll('.pop.open').forEach(p=>p.classList.remove('open'));closeUpop()}
 function openPop(t){const el=$('#pop-'+t);refreshPop(t);el.style.setProperty('--sx','0px');
  const r=el.parentElement.getBoundingClientRect(),w=el.offsetWidth,l=r.left+r.width/2-w/2;
  el.style.setProperty('--sx',(l<8?8-l:l+w>innerWidth-8?innerWidth-8-l-w:0)+'px');el.classList.add('open')}
@@ -85,7 +85,7 @@ addEventListener('keydown',e=>{
  else if(k==='escape'){closePops();if(sel.size)setSel(new Set())}
  else if(!m&&KEYMAP[k])setTool(KEYMAP[k])});
 document.addEventListener('click',e=>{
- if(!e.target.closest('#dock')&&!e.target.closest('#cpop'))closePops();
+ if(!e.target.closest('#dock'))closePops();
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.ctab){setCalcTab(d.ctab);return}
  if(b.closest('.pop')&&'scribble' in d){S.erase.scribble=!S.erase.scribble;hap();refreshPop('erase');saveS();toast(S.erase.scribble?'Scribble on - scrub to erase':'Scribble off');return}
@@ -181,7 +181,7 @@ document.addEventListener('click',e=>{
   if(uFrom===uTo&&Object.keys(U[cat]).length>1){if(uWhich==='from')uTo=Object.keys(U[cat]).find(x=>x!==uFrom);else uFrom=Object.keys(U[cat]).find(x=>x!==uTo)}
   hap();closeUpop();fillUnits();sync();return}});
 /* export */
-const HIDE_FROM_EXPORT=['cv','selbar','upop','cpop','zoom','dock','toast','topbar','omrside','savewarn'];
+const HIDE_FROM_EXPORT=['cv','selbar','upop','zoom','dock','toast','topbar','omrside','savewarn'];
 function itemTo(g,it){
  if(it.t==='x'){g.globalAlpha=1;g.fillStyle=col(it.c);g.font=FONT;g.fillText(it.s,it.x,it.y);return}
  const p=it.p;g.globalAlpha=it.a;g.lineWidth=it.w;g.lineCap=g.lineJoin='round';g.strokeStyle=col(it.c);
@@ -396,13 +396,10 @@ up=function(e){
 };
 cv.onpointerup=up;
 cv.onpointercancel=e=>{if(cur)cur=null;if(lassoPts)lassoPts=null;if(erasing)erasing=null;draw();up(e)};
-/* ignore touches that start in the system-bar / gesture-nav edge bands (home, back, reveal bars) */
-const downPlain=cv.onpointerdown,GESTURE_TOP=36,GESTURE_BOTTOM=48,GESTURE_SIDE=26;
+/* ignore touches that start in the phone's bottom gesture area (home, back), so the swipe does not draw */
+const downPlain=cv.onpointerdown,GESTURE_BAND=48;
 cv.onpointerdown=e=>{
- if(e.pointerType!=='mouse'){
-  const x=e.clientX-R.left,y=e.clientY-R.top;
-  if(y<GESTURE_TOP||y>H-GESTURE_BOTTOM||x<GESTURE_SIDE||x>W-GESTURE_SIDE)return;
- }
+ if(e.pointerType!=='mouse'&&e.clientY>R.top+H-GESTURE_BAND)return;
  downPlain(e)};
 /* lasso tests: check the whole stroke line, not just its stored points, so sparse fast strokes still get caught */
 inside=function(it,p){
@@ -422,3 +419,91 @@ const drawStroke=drawItem;
 drawItem=function(it){
  if(it.t==='s'&&it.p.length<4){cx.globalAlpha=it.a;cx.beginPath();cx.arc(it.p[0],it.p[1],Math.max(it.w/2,.6),0,6.2832);cx.fillStyle=col(it.c);cx.fill();return}
  drawStroke(it)};
+
+/* === TerraPage v0.3 drawing engine fix: fast strokes, palm rejection, fast eraser, stable toolbar === */
+{
+let owner=null,ownerPen=false,raf=0,snap=null,sg=null,eraseQ=[],lastErase=null,eraseRaf=0;
+const origDown=cv.onpointerdown,origMove=cv.onpointermove,origUp=cv.onpointerup,origCancel=cv.onpointercancel;
+const showDock=()=>{dockIdleCancel();dock.classList.remove('away')};
+const hideDock=()=>{dockIdleCancel();dock.classList.add('away')};
+const drawTool=()=>tool==='pen'||tool==='mark';
+const inBand=e=>e.pointerType!=='mouse'&&e.clientY>R.top+H-GESTURE_BAND;
+function takeSnap(){
+ if(!snap){snap=document.createElement('canvas');sg=snap.getContext('2d')}
+ snap.width=cv.width;snap.height=cv.height;
+ const keep=cur;cur=null;draw();cur=keep;
+ sg.setTransform(1,0,0,1,0,0);sg.globalAlpha=1;sg.drawImage(cv,0,0)}
+function paintLive(){raf=0;if(!cur||!snap)return;
+ cx.setTransform(1,0,0,1,0,0);cx.globalAlpha=1;cx.clearRect(0,0,cv.width,cv.height);cx.drawImage(snap,0,0);
+ cx.setTransform(dpr*view.z,0,0,dpr*view.z,view.x*dpr,view.y*dpr);drawItem(cur);cx.globalAlpha=1}
+function queueLive(){if(!raf)raf=requestAnimationFrame(paintLive)}
+function queueErase(x,y){eraseQ.push(x,y);if(!eraseRaf)eraseRaf=requestAnimationFrame(flushErase)}
+function eraseDot(x,y){
+ const r=S.erase.w/2/view.z,pix=S.erase.mode==='pixel',out=[];let ch=false;
+ for(const it of items){
+  const b=itemBounds(it);
+  if(x<b.x0-r||x>b.x1+r||y<b.y0-r||y>b.y1+r){out.push(it);continue}
+  if(!touches(it,x,y,r)){out.push(it);continue}
+  ch=true;if(!pix||it.t==='x')continue;
+  const p=densify(it.p,Math.max(r/2,1)),rr=r+it.w/2;let run=[];
+  for(let i=0;i<p.length;i+=2){if(Math.hypot(p[i]-x,p[i+1]-y)<rr){if(run.length)out.push({...it,p:run});run=[]}else run.push(p[i],p[i+1])}
+  if(run.length)out.push({...it,p:run})}
+ if(ch)items=out;return ch}
+function flushErase(){eraseRaf=0;if(!eraseQ.length)return;
+ let ch=false;const step=Math.max(1,S.erase.w/2/view.z*.6);
+ for(let i=0;i<eraseQ.length;i+=2){const x=eraseQ[i],y=eraseQ[i+1];
+  if(lastErase){const dx=x-lastErase[0],dy=y-lastErase[1],d=Math.hypot(dx,dy),n=Math.max(1,Math.ceil(d/step));
+   for(let k=1;k<=n;k++){if(eraseDot(lastErase[0]+dx*k/n,lastErase[1]+dy*k/n))ch=true}}
+  else if(eraseDot(x,y))ch=true;
+  lastErase=[x,y]}
+ eraseQ.length=0;
+ if(ch)draw()}
+eraseAt=function(x,y){queueErase(x,y)};
+cv.onpointerdown=e=>{
+ if(owner!==null||erasing)return;
+ if(drawTool()&&!pinch&&!(e.pointerType==='touch'&&penSeen)){
+  if(inBand(e))return;
+  R=cv.getBoundingClientRect();
+  if(e.pointerType==='pen')penSeen=true;
+  closePops();hideDock();cv.setPointerCapture(e.pointerId);
+  owner=e.pointerId;ownerPen=e.pointerType==='pen';
+  const[x,y]=toW(...P(e)),s=S[tool];
+  cur={t:'s',p:[+x.toFixed(2),+y.toFixed(2)],c:s.c,w:s.w,a:s.a};
+  takeSnap();queueLive();return}
+ origDown(e);
+ if(tool==='erase'){lastErase=null;eraseQ.length=0;showDock()}};
+cv.onpointermove=e=>{
+ if(owner!==null){
+  if(e.pointerId!==owner)return;
+  const l=e.getCoalescedEvents?e.getCoalescedEvents():[];(l.length?l:[e]).forEach(ev=>{const[x,y]=toW(...P(ev));cur.p.push(+x.toFixed(2),+y.toFixed(2))});
+  queueLive();return}
+ if(erasing){
+  const l=e.getCoalescedEvents?e.getCoalescedEvents():[];(l.length?l:[e]).forEach(ev=>{const[x,y]=toW(...P(ev));queueErase(x,y)});
+  return}
+ origMove(e)};
+function finish(e,cancelled){
+ if(owner===e.pointerId){
+  owner=null;
+  if(raf){cancelAnimationFrame(raf);raf=0}
+  if(S.erase.scribble&&tool==='pen'&&cur&&!cancelled&&isScribble(cur.p)){
+   const gone=scribbleHits(cur.p);cur=null;snap=null;
+   if(gone.size){commit(items.filter(it=>!gone.has(it)));hap();toast(gone.size===1?'Stroke scribbled away':gone.size+' strokes scribbled away','Undo',undo)}
+   else draw();
+   showDock();return}
+  if(cur&&!cancelled){const[x,y]=toW(...P(e));cur.p.push(+x.toFixed(2),+y.toFixed(2))}
+  const s=cur;cur=null;snap=null;
+  if(s&&!cancelled)commit([...items,s]);else draw();
+  showDock();return}
+ if(owner!==null)return;
+ if(erasing){if(eraseRaf){cancelAnimationFrame(eraseRaf);eraseRaf=0}flushErase();eraseQ.length=0;lastErase=null}
+ origUp(e);
+ if(tool==='erase')showDock()}
+cv.onpointerup=e=>finish(e,false);
+cv.onpointercancel=e=>finish(e,true);
+const allLifted=e=>{if(e.touches&&e.touches.length)return;if(owner!==null)return;if(tool!=='erase'&&erasing)return;if(tool==='erase'||(!cur&&!erasing))showDock()};
+addEventListener('touchend',allLifted,true);
+addEventListener('touchcancel',allLifted,true);
+const resetEngine=()=>{owner=null;ownerPen=false;if(raf){cancelAnimationFrame(raf);raf=0}if(eraseRaf){cancelAnimationFrame(eraseRaf);eraseRaf=0}snap=null;eraseQ.length=0;lastErase=null};
+addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')resetEngine()});
+addEventListener('pagehide',resetEngine);
+}
