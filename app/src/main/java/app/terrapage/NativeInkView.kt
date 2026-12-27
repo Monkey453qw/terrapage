@@ -337,7 +337,7 @@ class NativeInkView(
     fun cancelActiveInput() {
         val sid = activeStrokeId
         if (sid != null) {
-            runCatching { inProgressView.cancelStroke(sid, null) }
+            runCatching { inProgressView.cancelUnfinishedStrokes() }
             pendingById.remove(sid)
             activeStrokeId = null
             activePointerId = MotionEvent.INVALID_POINTER_ID
@@ -568,7 +568,7 @@ class NativeInkView(
     private fun cancelPrimaryForPinch() {
         val sid = activeStrokeId
         if (sid != null) {
-            runCatching { inProgressView.cancelStroke(sid, null) }
+            runCatching { inProgressView.cancelUnfinishedStrokes() }
             pendingById.remove(sid)
             activeStrokeId = null
             activePointerId = MotionEvent.INVALID_POINTER_ID
@@ -996,7 +996,9 @@ class NativeInkView(
             if (it is InkItem.StrokeItem && it.kind == "mark") {
                 val stroke = it.stroke() ?: continue
                 val m = if (it.id in selectedIds && (dx != 0f || dy != 0f)) movedMatrix else worldToTarget
+                canvas.save()
                 renderer.draw(canvas, stroke, m)
+                canvas.restore()
             }
         }
         // Pass 2: pen strokes
@@ -1004,7 +1006,9 @@ class NativeInkView(
             if (it is InkItem.StrokeItem && it.kind != "mark") {
                 val stroke = it.stroke() ?: continue
                 val m = if (it.id in selectedIds && (dx != 0f || dy != 0f)) movedMatrix else worldToTarget
+                canvas.save()
                 renderer.draw(canvas, stroke, m)
+                canvas.restore()
             }
         }
         // Pass 3: text labels from Calculator / Converter
