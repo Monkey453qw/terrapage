@@ -40,8 +40,8 @@ previous version.
 
 | | |
 |---|---|
-| **Writing** | Pen and highlighter with colour, size and opacity. Smooth strokes built from a quadratic curve fit. Tap to leave a dot. |
-| **Erasing** | Pixel, stroke and lasso modes. *Scribble to erase*: scrub the pen to and fro over the same ink and it goes, without changing tools. A sensitivity slider sets how many passes are needed, so ordinary writing and cursive are never mistaken for a scribble. |
+| **Writing** | Pen and highlighter with colour, size and opacity. Smooth strokes built from a quadratic curve fit. Each frame draws a cached copy of the page plus only the stroke in progress, so long notes stay responsive. Only the finger or pen that started a stroke adds points, so a resting palm cannot bend the line, and the lift point is kept. Tap to leave a dot. |
+| **Erasing** | Pixel, stroke and lasso modes, redrawn once per frame with the gaps between touch samples filled in, so a quick swipe erases cleanly. *Scribble to erase*: scrub the pen to and fro over the same ink and it goes, without changing tools. A sensitivity slider sets how many passes are needed, so ordinary writing and cursive are never mistaken for a scribble. |
 | **Infinite canvas** | Pinch to zoom, two fingers to pan, zoom lock, and a one-tap reset. The zoom level, pen colour and pen size survive a restart. |
 | **Selection** | Marquee and lasso select, move, duplicate and delete. A lasso selection shows Ask AI, Duplicate and Delete. Undo and redo keep the last 10 steps. |
 | **Google Lens card** | Lasso part of the drawing and tap Ask AI. The crop goes straight to Google Lens, and the real Google results page opens in a floating card on the left while the canvas stays visible. Scroll and open links inside the card, and close it with X. |
@@ -50,7 +50,7 @@ previous version.
 | **Answer sheet (OMR)** | 25 to 200 questions or an exact count. Fill bubbles in five columns, then fill the answer key the same way. TerraPage scores the sheet and shows total, attempted, correct, wrong, blank and accuracy, with a per-question grid. Marks and scroll position are kept when you leave the sheet, and after a restart. |
 | **AI chat and math solver** | A floating card on the left from the sparkle button in the toolbar. Two modes, AI Chat and Math Solver, each with its own conversation. Math answers print the final answer first, then numbered steps. |
 | **Export** | One tap saves a 2x PNG of the page to `Pictures/TerraPage`, or opens the Android share sheet. The toolbar and zoom controls are left out of the image. |
-| **Layout** | The answer sheet opens as a side panel over a dimmed, blurred canvas. The floating toolbar can be dragged anywhere and stays where you leave it. |
+| **Layout** | The answer sheet opens as a side panel over a dimmed, blurred canvas. The floating toolbar can be dragged anywhere and stays where you leave it. It folds away only while you draw with pen or highlighter and returns when you lift your finger or pen; with the eraser selected it stays on screen. |
 
 ## AI chat and math solver
 
